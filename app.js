@@ -539,6 +539,25 @@ async function getWalletSettings() {
   return walletSettings;
 }
 
+/* ======================= WALLET PAYMENT METHOD ======================= */
+
+function setWalletPaymentMethod(method) {
+  const input = $("depositMethod");
+
+  if (input) {
+    input.value = method;
+  }
+
+  document.querySelectorAll(".wallet-method").forEach(card => {
+    card.classList.toggle(
+      "selected",
+      card.dataset.method === method
+    );
+  });
+
+  updateWalletPaymentNumber(method);
+}
+
 /* ======================= PLAYER WALLET ======================= */
 
 async function loadWallet() {
@@ -569,24 +588,56 @@ async function loadWallet() {
       <h3>Deposit / Add Coins</h3>
 
       <form id="depositForm" class="wallet-form">
+
         <label>Payment Method</label>
 
-        <select id="depositMethod" required>
-          <option value="virtual_a">bKash</option>
-          <option value="virtual_b">Nagad</option>
-        </select>
+        <div class="wallet-methods">
+
+          <button type="button"
+            class="wallet-method selected"
+            data-method="virtual_a">
+
+            <span class="bkash-icon">b</span>
+
+            <span class="wallet-method-name">bKash</span>
+
+            <span class="wallet-method-check">✓</span>
+          </button>
+
+          <button type="button"
+            class="wallet-method"
+            data-method="virtual_b">
+
+            <span class="nagad-icon">N</span>
+
+            <span class="wallet-method-name">Nagad</span>
+
+            <span class="wallet-method-check">✓</span>
+          </button>
+
+        </div>
+
+        <input type="hidden"
+          id="depositMethod"
+          value="virtual_a">
 
         <div class="wallet-payment-number">
           <span>Payment Number</span>
+
           <strong id="walletPaymentNumber">
             ${esc(walletSettings.virtual_a_number || "Number not set")}
           </strong>
-          <button type="button" class="wallet-copy-btn"
-            id="copyPaymentNumberBtn">Copy Number</button>
+
+          <button type="button"
+            class="wallet-copy-btn"
+            id="copyPaymentNumberBtn">
+            Copy Number
+          </button>
         </div>
 
         <label>Deposit Amount</label>
-        <input id="depositAmount" type="number" min="1" step="1" required>
+        <input id="depositAmount"
+          type="number" min="1" step="1" required>
 
         <label>Transaction ID / Reference (Optional)</label>
         <input id="depositReference" maxlength="100">
@@ -594,6 +645,7 @@ async function loadWallet() {
         <button class="wallet-submit deposit-submit" type="submit">
           Submit Deposit Request
         </button>
+
       </form>
 
       <hr>
@@ -602,20 +654,28 @@ async function loadWallet() {
         <h3>Withdrawal</h3>
 
         <form id="withdrawalForm" class="wallet-form">
+
           <label>Your Mobile Number</label>
-          <input id="withdrawMobile" type="tel"
-            value="${esc(currentPlayer?.mobile_number || "")}" required>
+          <input id="withdrawMobile"
+            type="tel"
+            value="${esc(currentPlayer?.mobile_number || "")}"
+            required>
 
           <label>Amount</label>
-          <input id="withdrawAmount" type="number" min="1" step="1" required>
+          <input id="withdrawAmount"
+            type="number" min="1" step="1" required>
 
           <label>Transaction PIN</label>
-          <input id="withdrawPin" type="password"
-            inputmode="numeric" maxlength="6" required>
+          <input id="withdrawPin"
+            type="password"
+            inputmode="numeric"
+            maxlength="6"
+            required>
 
           <button class="wallet-submit withdrawal-submit" type="submit">
             Submit Withdrawal Request
           </button>
+
         </form>
       </div>
 
@@ -626,12 +686,14 @@ async function loadWallet() {
 
       <h3>Withdrawal History</h3>
       <div id="withdrawalHistoryList">Loading...</div>
+
     </section>`;
 
-  $("depositMethod")?.addEventListener(
-    "change",
-    updateWalletPaymentNumber
-  );
+  document.querySelectorAll(".wallet-method").forEach(card => {
+    card.addEventListener("click", () => {
+      setWalletPaymentMethod(card.dataset.method);
+    });
+  });
 
   $("copyPaymentNumberBtn")?.addEventListener("click", () => {
     copyText($("walletPaymentNumber")?.textContent.trim() || "");
@@ -640,19 +702,23 @@ async function loadWallet() {
   $("depositForm")?.addEventListener("submit", submitDeposit);
   $("withdrawalForm")?.addEventListener("submit", submitWithdrawal);
 
+  setWalletPaymentMethod("virtual_a");
+
   loadPlayerDepositHistory();
   loadPlayerWithdrawalHistory();
 }
 
-function updateWalletPaymentNumber() {
-  const method = $("depositMethod")?.value;
+function updateWalletPaymentNumber(method) {
+  const selectedMethod =
+    method || $("depositMethod")?.value || "virtual_a";
 
-  const number = method === "virtual_b"
+  const number = selectedMethod === "virtual_b"
     ? walletSettings.virtual_b_number
     : walletSettings.virtual_a_number;
 
   if ($("walletPaymentNumber")) {
-    $("walletPaymentNumber").textContent = number || "Number not set";
+    $("walletPaymentNumber").textContent =
+      number || "Number not set";
   }
 }
 
@@ -682,7 +748,8 @@ async function submitDeposit(event) {
   notify("Deposit request Admin-এর কাছে পাঠানো হয়েছে।", "success");
 
   $("depositForm").reset();
-  updateWalletPaymentNumber();
+
+  setWalletPaymentMethod("virtual_a");
 
   loadPlayerDepositHistory();
 }
@@ -1748,4 +1815,4 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", initializeApp);
 } else {
   initializeApp();
-                                          }
+     }
