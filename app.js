@@ -616,30 +616,52 @@ async function loadWallet() {
           </button>
 
         </div>
-<div class="withdrawal-section wallet-section">
-  <h3>Withdrawal</h3>
+        
+      <div class="withdrawal-section wallet-section">
+        <h3>Withdrawal</h3>
 
-  <form id="withdrawalForm" class="wallet-form">
+        <form id="withdrawalForm" class="wallet-form">
 
-    <label>Select Withdrawal Method</label>
+          <label>Select Withdrawal Method</label>
+          <div class="wallet-methods">
+            <button type="button" class="wallet-method withdraw-method selected" data-withdraw-method="bkash">
+              <span class="bkash-icon">b</span>
+              <span class="wallet-method-name">bKash</span>
+              <span class="wallet-method-check">✓</span>
+            </button>
 
-    <div class="wallet-methods">
-      <button type="button"
-        class="wallet-method selected"
-        data-withdraw-method="bkash">
-        <span class="bkash-icon">b</span>
-        <span class="wallet-method-name">bKash</span>
-        <span class="wallet-method-check">✓</span>
-      </button>
+            <button type="button" class="wallet-method withdraw-method" data-withdraw-method="nagad">
+              <span class="nagad-icon">N</span>
+              <span class="wallet-method-name">Nagad</span>
+              <span class="wallet-method-check">✓</span>
+            </button>
+          </div>
 
-      <button type="button"
-        class="wallet-method"
-        data-withdraw-method="nagad">
-        <span class="nagad-icon">N</span>
-        <span class="wallet-method-name">Nagad</span>
-        <span class="wallet-method-check">✓</span>
-      </button>
-    </div>
+          <input type="hidden" id="withdrawMethod" value="bkash">
+
+          <label>Your Mobile Number</label>
+          <input id="withdrawMobile"
+            type="tel"
+            value="${esc(currentPlayer?.mobile_number || "")}"
+            required>
+
+          <label>Amount</label>
+          <input id="withdrawAmount"
+            type="number" min="1" step="1" required>
+
+          <label>Transaction PIN</label>
+          <input id="withdrawPin"
+            type="password"
+            inputmode="numeric"
+            maxlength="6"
+            required>
+
+          <button class="wallet-submit withdrawal-submit" type="submit">
+            Submit Withdrawal Request
+          </button>
+
+        </form>
+      </div>
 
     <input type="hidden" id="withdrawMethod" value="bkash">
 
