@@ -918,7 +918,7 @@ async function setPlayerPin(event) {
   }
 
   const { error } = await supabaseClient.rpc("set_transaction_pin", {
-    p_pin: pin
+    p_new_pin: pin
   });
 
   if (error) {
