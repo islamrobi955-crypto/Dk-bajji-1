@@ -616,31 +616,56 @@ async function loadWallet() {
           </button>
 
         </div>
+<div class="withdrawal-section wallet-section">
+  <h3>Withdrawal</h3>
 
-        <input type="hidden"
-          id="depositMethod"
-          value="virtual_a">
+  <form id="withdrawalForm" class="wallet-form">
 
-        <div class="wallet-payment-number">
-          <span>Payment Number</span>
+    <label>Select Withdrawal Method</label>
 
-          <strong id="walletPaymentNumber">
-            ${esc(walletSettings.virtual_a_number || "Number not set")}
-          </strong>
+    <div class="wallet-methods">
+      <button type="button"
+        class="wallet-method selected"
+        data-withdraw-method="bkash">
+        <span class="bkash-icon">b</span>
+        <span class="wallet-method-name">bKash</span>
+        <span class="wallet-method-check">✓</span>
+      </button>
 
-          <button type="button"
-            class="wallet-copy-btn"
-            id="copyPaymentNumberBtn">
-            Copy Number
-          </button>
-        </div>
+      <button type="button"
+        class="wallet-method"
+        data-withdraw-method="nagad">
+        <span class="nagad-icon">N</span>
+        <span class="wallet-method-name">Nagad</span>
+        <span class="wallet-method-check">✓</span>
+      </button>
+    </div>
 
-        <label>Deposit Amount</label>
-        <input id="depositAmount"
-          type="number" min="1" step="1" required>
+    <input type="hidden" id="withdrawMethod" value="bkash">
 
-        <label>Transaction ID / Reference (Optional)</label>
-        <input id="depositReference" maxlength="100">
+    <label>Your Mobile Number</label>
+    <input id="withdrawMobile"
+      type="tel"
+      value="${esc(currentPlayer?.mobile_number || "")}"
+      required>
+
+    <label>Amount</label>
+    <input id="withdrawAmount"
+      type="number" min="1" step="1" required>
+
+    <label>Transaction PIN</label>
+    <input id="withdrawPin"
+      type="password"
+      inputmode="numeric"
+      maxlength="6"
+      required>
+
+    <button class="wallet-submit withdrawal-submit" type="submit">
+      Submit Withdrawal Request
+    </button>
+
+  </form>
+</div>
 
         <button class="wallet-submit deposit-submit" type="submit">
           Submit Deposit Request
