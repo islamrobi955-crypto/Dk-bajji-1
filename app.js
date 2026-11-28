@@ -564,31 +564,7 @@ async function loadWallet() {
   const el = $("walletContent");
   if (!el) return;
 
-  if (!currentPlayer && !isAdmin) {
-    const { data } = await supabaseClient
-      .from("players")
-      .select("*")
-      .eq("user_id", currentUser.id)
-      .maybeSingle();
-
-    currentPlayer = data;
-  }
-
-  await getWalletSettings();
-
-  el.innerHTML = `
-    <section class="wallet-section">
-      <h2>♢ Wallet</h2>
-
-      <div class="wallet-hero">
-        <p>AVAILABLE BALANCE</p>
-        <h1>${money(currentPlayer?.coins)}</h1>
-      </div>
-
-      <h3>Deposit / Add Coins</h3>
-
-      <form id="depositForm" class="wallet-form">
-
+  
         <label>Payment Method</label>
 
         <div class="wallet-methods">
