@@ -865,7 +865,6 @@ async function submitSupportMessage(event) {
   notify("Message sent to Admin", "success");
   loadSupport();
 }
-
 async function loadAbout() {
   const el = $("aboutContent");
 
@@ -877,7 +876,7 @@ async function loadAbout() {
         <p>Version 1.0</p>
       </section>`;
   }
-                           }
+}
 
 /* ======================= ADMIN PANEL ======================= */
 
