@@ -1083,7 +1083,7 @@ async function loadAdminPanel() {
   const el = $("adminContent");
   if (!el) return;
 
-  if (!isAdmin || currentUser.id !== ADMIN_UID) {
+  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
     el.textContent = "Access denied";
     return;
   }
@@ -1093,48 +1093,194 @@ async function loadAdminPanel() {
   el.innerHTML = `
     <section class="premium-panel">
       <h2>♛ Admin Panel</h2>
+
       <h3>Payment Number Settings</h3>
 
       <label>bKash Number</label>
-      <input id="adminBkashNumber" type="tel" value="${esc(walletSettings.virtual_a_number)}" placeholder="01XXXXXXXXX">
-      <button class="royal-button" type="button" onclick="saveAdminPaymentNumber('virtual_a')">Set / Change bKash</button>
-      <button class="danger-btn" type="button" onclick="deleteAdminPaymentNumber('virtual_a')">Delete bKash</button>
+      <input id="adminBkashNumber" type="tel"
+        value="${esc(walletSettings.virtual_a_number || "")}"
+        placeholder="01XXXXXXXXX">
+
+      <button class="royal-button" type="button"
+        onclick="saveAdminPaymentNumber('virtual_a')">
+        Set / Change bKash
+      </button>
+
+      <button class="danger-btn" type="button"
+        onclick="deleteAdminPaymentNumber('virtual_a')">
+        Delete bKash
+      </button>
 
       <hr>
+
       <label>Nagad Number</label>
-      <input id="adminNagadNumber" type="tel" value="${esc(walletSettings.virtual_b_number)}" placeholder="01XXXXXXXXX">
-      <button class="royal-button" type="button" onclick="saveAdminPaymentNumber('virtual_b')">Set / Change Nagad</button>
-      <button class="danger-btn" type="button" onclick="deleteAdminPaymentNumber('virtual_b')">Delete Nagad</button>
+      <input id="adminNagadNumber" type="tel"
+        value="${esc(walletSettings.virtual_b_number || "")}"
+        placeholder="01XXXXXXXXX">
+
+      <button class="royal-button" type="button"
+        onclick="saveAdminPaymentNumber('virtual_b')">
+        Set / Change Nagad
+      </button>
+
+      <button class="danger-btn" type="button"
+        onclick="deleteAdminPaymentNumber('virtual_b')">
+        Delete Nagad
+      </button>
 
       <hr>
+
       <h3>Pending Deposit Requests</h3>
       <div id="adminPendingDeposits">Loading...</div>
+
       <hr>
+
       <h3>Player Search</h3>
       <form id="adminPlayerSearchForm">
-        <input id="adminPlayerSearch" placeholder="Player email / name / ID">
+        <input id="adminPlayerSearch"
+          placeholder="Player email / name / ID">
         <button class="royal-button" type="submit">Search</button>
       </form>
       <div id="adminPlayerSearchResults"></div>
+
       <hr>
+
       <h3>Pending Withdrawal Requests</h3>
       <div id="adminPendingWithdrawals">Loading...</div>
+
       <hr>
+
       <h3>Pending PIN Reset Requests</h3>
       <div id="adminPendingPinResets">Loading...</div>
+
       <hr>
+
+      <h3>App Download Bonus Requests</h3>
+      <div id="adminPendingBonuses">Loading...</div>
+
+      <hr>
+
       <h3>Support Inbox</h3>
       <div id="adminSupportInbox">Loading...</div>
     </section>`;
 
-  $("adminPlayerSearchForm")?.addEventListener("submit", searchAdminPlayers);
+  $("adminPlayerSearchForm")?.addEventListener(
+    "submit",
+    searchAdminPlayers
+  );
 
   await Promise.all([
     loadAdminPendingDeposits(),
     loadAdminPendingWithdrawals(),
     loadAdminPendingPinResets(),
+    loadAdminPendingBonuses(),
     loadAdminSupportInbox()
   ]);
+}
+
+/* ======================= ADMIN APP DOWNLOAD BONUS ======================= */
+
+async function loadAdminPendingBonuses() {
+  const el = $("adminPendingBonuses");
+  if (!el) return;
+
+  el.textContent = "Loading...";
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("app_download_bonus")
+      .select("id, user_id, status, bonus_coins, created_at, proof_image_url")
+      .eq("status", "pending")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      el.textContent = "No pending bonus requests.";
+      return;
+    }
+
+    el.innerHTML = data.map(row => {
+      const imageResult = supabaseClient.storage
+        .from("app-download-screenshots")
+        .getPublicUrl(row.proof_image_url);
+
+      const imageUrl = imageResult?.data?.publicUrl || "";
+
+      return `
+        <div class="premium-panel" style="margin:12px 0;padding:12px">
+          <p><b>Application ID:</b> ${esc(row.id)}</p>
+          <p><b>Player ID:</b> ${esc(row.user_id)}</p>
+          <p><b>Submitted:</b> ${esc(row.created_at || "")}</p>
+
+          ${
+            imageUrl
+              ? `<a href="${esc(imageUrl)}" target="_blank" rel="noopener">
+                   <img src="${esc(imageUrl)}"
+                     alt="Bonus screenshot"
+                     style="width:100%;max-width:280px;border-radius:10px">
+                 </a>`
+              : "<p>Screenshot unavailable</p>"
+          }
+
+          <p><b>Bonus:</b> ৳199</p>
+
+          <button class="royal-button"
+            type="button"
+            onclick="reviewAppDownloadBonus(${Number(row.id)}, 'approve')">
+            Approve ৳199
+          </button>
+
+          <button class="danger-btn"
+            type="button"
+            onclick="reviewAppDownloadBonus(${Number(row.id)}, 'reject')">
+            Reject
+          </button>
+        </div>
+      `;
+    }).join("");
+
+  } catch (error) {
+    console.error("Bonus requests error:", error);
+    el.textContent = error.message || "Could not load bonus requests.";
+  }
+}
+
+/* ======================= REVIEW APP DOWNLOAD BONUS ======================= */
+
+async function reviewAppDownloadBonus(applicationId, action) {
+  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
+    return notify("Access denied", "error");
+  }
+
+  if (!["approve", "reject"].includes(action)) return;
+
+  const message = action === "approve"
+    ? "Approve this application and add ৳199 coins?"
+    : "Reject this application?";
+
+  if (!confirm(message)) return;
+
+  try {
+    const rpcName = action === "approve"
+      ? "approve_app_download_bonus"
+      : "reject_app_download_bonus";
+
+    const { data, error } = await supabaseClient.rpc(
+      rpcName,
+      { p_application_id: Number(applicationId) }
+    );
+
+    if (error) throw error;
+
+    notify(data || "Application reviewed successfully", "success");
+
+    await loadAdminPendingBonuses();
+
+  } catch (error) {
+    console.error("Bonus review error:", error);
+    notify(error.message || "Could not review application", "error");
+  }
 }
 
 /* ======================= ADMIN PAYMENT NUMBERS ======================= */
