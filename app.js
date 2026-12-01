@@ -1508,12 +1508,18 @@ async function replyAdminSupport(id) {
 /* ======================= ADMIN PLAYER SEARCH ======================= */
 
 async function searchAdminPlayers(event) {
-  event.preventDefault();
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) return;
+  event?.preventDefault();
+
+  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
+    return notify("Access denied", "error");
+  }
 
   const term = $("adminPlayerSearch")?.value.trim();
   const box = $("adminPlayerSearchResults");
+
   if (!term || !box) return;
+
+  box.textContent = "Searching...";
 
   let query = supabaseClient
     .from("players")
@@ -1524,26 +1530,86 @@ async function searchAdminPlayers(event) {
     query = query.eq("user_id", term);
   } else {
     const safeTerm = term.replace(/[,%()]/g, " ");
-    query = query.or(`display_name.ilike.%${safeTerm}%,mobile_number.ilike.%${safeTerm}%`);
+    query = query.or(
+      `display_name.ilike.%${safeTerm}%,mobile_number.ilike.%${safeTerm}%`
+    );
   }
 
   const { data, error } = await query;
+
   if (error) {
     box.textContent = error.message;
     return;
   }
 
-  box.innerHTML = data?.length ? data.map(p => `
-    <div class="wallet-history-item">
-      <div>
-        <b>${esc(p.display_name)}</b>
-        <p>${esc(p.user_id)}</p>
-        <small>${esc(p.mobile_number || "")} • ${p.is_active ? "Active" : "Blocked"}</small>
+  if (!data?.length) {
+    box.innerHTML = "<p>No player found</p>";
+    return;
+  }
+
+  box.innerHTML = data.map(p => {
+    const active = p.is_active !== false;
+
+    return `
+      <div class="wallet-history-item">
+        <div>
+          <b>${esc(p.display_name || "Player")}</b>
+          <p>${esc(p.user_id)}</p>
+          <small>
+            ${esc(p.mobile_number || "")} •
+            ${active ? "Active" : "Blocked"}
+          </small>
+        </div>
+
+        <div>
+          <strong>${money(p.coins)}</strong>
+          <br>
+
+          <button
+            class="${active ? "danger-btn" : "royal-button"}"
+            type="button"
+            onclick="toggleAdminPlayerStatus('${esc(p.user_id)}', ${active})">
+            ${active ? "Block Player" : "Unblock Player"}
+          </button>
+        </div>
       </div>
-      <strong>${money(p.coins)}</strong>
-    </div>`).join("") : "<p>No player found</p>";
+    `;
+  }).join("");
 }
 
+/* ======================= ADMIN PLAYER BLOCK / UNBLOCK ======================= */
+
+async function toggleAdminPlayerStatus(playerId, currentlyActive) {
+  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
+    return notify("Access denied", "error");
+  }
+
+  const action = currentlyActive ? "Block" : "Unblock";
+
+  if (!confirm(`${action} this player?`)) return;
+
+  try {
+    const { error } = await supabaseClient
+      .from("players")
+      .update({ is_active: !currentlyActive })
+      .eq("user_id", playerId);
+
+    if (error) throw error;
+
+    notify(
+      currentlyActive
+        ? "Player blocked successfully"
+        : "Player unblocked successfully",
+      "success"
+    );
+
+    await searchAdminPlayers();
+
+  } catch (error) {
+    console.error("Player status update error:", error);
+    notify(error.message || "Could not update player status", "error");
+  }
+     }
 /* ======================= COPY TEXT ======================= */
 
 async function copyText(value) {
