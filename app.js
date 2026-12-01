@@ -328,6 +328,7 @@ function updateHeader() {
 function pageElement(page) {
   const map = {
     home: "homePage",
+    aviator: "aviatorPage",
     profile: "profilePage",
     wallet: "walletPage",
     security: "securityPage",
@@ -337,51 +338,8 @@ function pageElement(page) {
     about: "aboutPage",
     admin: "adminPage"
   };
+
   return $(map[page]);
-}
-
-async function showPage(page) {
-  if (!isAdmin && isBlocked && page !== "support") page = "support";
-  if (page === "admin" && !isAdmin) page = "home";
-
-  currentPage = page;
-
-  document.querySelectorAll("#appSection [id$='Page']").forEach(el => {
-    el.hidden = true;
-    el.style.display = "none";
-  });
-
-  const target = pageElement(page);
-  if (target) {
-    target.hidden = false;
-    target.style.display = "";
-  }
-
-  if ($("sideMenu")) {
-    $("sideMenu").hidden = true;
-    $("sideMenu").classList.remove("open");
-  }
-
-  const loaders = {
-    home: loadHome,
-    profile: loadProfile,
-    wallet: loadWallet,
-    security: loadSecurity,
-    bonus: loadBonus,
-    history: loadHistory,
-    support: loadSupport,
-    about: loadAbout,
-    admin: loadAdminPanel
-  };
-
-  if (loaders[page]) {
-    try {
-      await loaders[page]();
-    } catch (error) {
-      console.error("Page load error:", error);
-      notify("Page load error: " + error.message, "error");
-    }
-  }
 }
 
 /* ======================= HOME ======================= */
