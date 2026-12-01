@@ -138,14 +138,71 @@
     <main class="app-content">
 
       <section id="homePage" class="app-page">
-        <h2>Welcome to BIKASH12</h2>
-        <div class="premium-panel">
-          <div class="crown">♛</div>
-          <h2>ROYAL NEON</h2>
-          <p>Your Premium Gaming Experience</p>
-        </div>
-        <div id="homePlayerInfo"></div>
-      </section>
+  <h2>Welcome to BIKASH12</h2>
+
+  <div class="premium-panel">
+    <div class="crown">♛</div>
+    <h2>ROYAL NEON</h2>
+    <p>Your Premium Gaming Experience</p>
+  </div>
+
+  <div id="homePlayerInfo"></div>
+
+  <div class="premium-panel aviator-home-card">
+    <h2>✈️ ROYAL AVIATOR</h2>
+    <p>Fly High • Cash Out • Win Coins</p>
+    <button class="royal-button" type="button"
+      data-page="aviator">
+      PLAY AVIATOR
+    </button>
+  </div>
+</section>
+
+<section id="aviatorPage" class="app-page" hidden>
+  <h2>✈️ ROYAL AVIATOR</h2>
+
+  <div class="premium-panel">
+    <div id="aviatorMultiplier">1.00x</div>
+    <p id="aviatorStatus">Ready to Play</p>
+    <div id="aviatorFlightArea">
+      ✈️
+    </div>
+  </div>
+
+  <div class="premium-panel">
+    <h3>Select Bet Amount</h3>
+
+    <div class="aviator-bets">
+      <button type="button" data-bet="10">৳১০</button>
+      <button type="button" data-bet="50">৳৫০</button>
+      <button type="button" data-bet="100">৳১০০</button>
+      <button type="button" data-bet="500">৳৫০০</button>
+      <button type="button" data-bet="1000">৳১,০০০</button>
+      <button type="button" data-bet="5000">৳৫,০০০</button>
+      <button type="button" data-bet="10000">৳১০,০০০</button>
+    </div>
+
+    <label for="aviatorBetAmount">Custom Bet</label>
+    <input id="aviatorBetAmount" type="number"
+      min="10" max="10000" value="10">
+
+    <button id="aviatorPlayBtn" class="royal-button"
+      type="button">START GAME</button>
+
+    <button id="aviatorCashoutBtn" class="royal-button"
+      type="button" disabled>CASH OUT</button>
+
+    <p id="aviatorMessage"></p>
+  </div>
+
+  <div class="premium-panel">
+    <h3>Game History</h3>
+    <div id="aviatorHistory">No games played yet.</div>
+  </div>
+
+  <button type="button" class="royal-button"
+    data-page="home">BACK TO HOME</button>
+</section>
 
       <section id="profilePage" class="app-page" hidden>
         <h2>My Profile</h2>
