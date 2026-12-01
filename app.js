@@ -822,6 +822,8 @@ async function loadBonus() {
     .from("app_download_bonus")
     .select("*")
     .eq("user_id", currentUser.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (error) {
@@ -829,52 +831,151 @@ async function loadBonus() {
     return;
   }
 
+  const status = data?.status || "";
+
   el.innerHTML = `
     <section class="premium-panel">
       <h2>VIP & Bonus</h2>
-      <h3>App Download Bonus</h3>
-      <p>App Download-এর Screenshot জমা দিন। Admin যাচাই করে অনুমোদন করলে ১৯৯ Coins যোগ হবে।</p>
-      ${data ? `
-        <p>Application Status: <b>${esc(data.status || "submitted")}</b></p>
-      ` : `
-        <form id="downloadBonusForm">
-          <label>Screenshot Image</label>
-          <input id="bonusScreenshot" type="file" accept="image/*" required>
-          <button class="royal-button" type="submit">Submit Screenshot</button>
-        </form>
-      `}
-    </section>`;
 
-  $("downloadBonusForm")?.addEventListener("submit", submitDownloadBonus);
+      <div class="bonus-card">
+        <h3>App Download Bonus</h3>
+        <h2>৳ ১৯৯</h2>
+        <p>
+          App Download-এর Screenshot জমা দিন।
+          Admin যাচাই করে অনুমোদন করলে ১৯৯ Coins যোগ হবে।
+        </p>
+
+        ${
+          data
+            ? `
+              <p>
+                Application Status:
+                <b>${esc(status)}</b>
+              </p>
+              ${
+                status === "rejected"
+                  ? `
+                    <p>আপনার আবেদনটি অনুমোদিত হয়নি। Admin-এর সাথে Support-এ যোগাযোগ করুন।</p>
+                  `
+                  : ""
+              }
+            `
+            : `
+              <form id="downloadBonusForm">
+                <label>Screenshot Image</label>
+
+                <input
+                  id="bonusScreenshot"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  required
+                >
+
+                <button
+                  class="royal-button"
+                  type="submit"
+                >
+                  Submit Screenshot
+                </button>
+              </form>
+            `
+        }
+      </div>
+    </section>
+  `;
+
+  $("downloadBonusForm")?.addEventListener(
+    "submit",
+    submitDownloadBonus
+  );
 }
+
 
 async function submitDownloadBonus(event) {
   event.preventDefault();
 
+  if (!currentUser) {
+    return notify("Please login first", "error");
+  }
+
   const file = $("bonusScreenshot")?.files?.[0];
-  if (!file) return notify("Screenshot নির্বাচন করুন।", "error");
-  if (file.size > 5 * 1024 * 1024) return notify("ছবির সাইজ ৫ MB-এর কম হতে হবে।", "error");
 
-  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-  const path = `${currentUser.id}/${Date.now()}.${ext}`;
+  if (!file) {
+    return notify("Screenshot নির্বাচন করুন।", "error");
+  }
 
-  const { data: upload, error: uploadError } = await supabaseClient.storage
-    .from("app-download-screenshots")
-    .upload(path, file, { upsert: false });
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+  ];
 
-  if (uploadError) return notify("Screenshot upload failed: " + uploadError.message, "error");
+  if (!allowedTypes.includes(file.type)) {
+    return notify("শুধু JPG, PNG অথবা WEBP ছবি দেওয়া যাবে।", "error");
+  }
 
-  const { data: publicData } = supabaseClient.storage
-    .from("app-download-screenshots")
-    .getPublicUrl(upload.path);
+  if (file.size > 5 * 1024 * 1024) {
+    return notify("ছবির সাইজ ৫ MB-এর কম হতে হবে।", "error");
+  }
 
-  const { error } = await supabaseClient.rpc("submit_app_download_bonus", {
-    p_screenshot_url: publicData.publicUrl
-  });
-  if (error) return notify(error.message, "error");
+  const button = $("downloadBonusForm")?.querySelector(
+    'button[type="submit"]'
+  );
 
-  notify("Screenshot submitted for Admin review", "success");
-  await loadBonus();
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Uploading...";
+  }
+
+  try {
+    const ext = file.type === "image/jpeg"
+      ? "jpg"
+      : file.type === "image/png"
+        ? "png"
+        : "webp";
+
+    const path = `${currentUser.id}/${Date.now()}.${ext}`;
+
+    const { data: upload, error: uploadError } =
+      await supabaseClient.storage
+        .from("app-download-screenshots")
+        .upload(path, file, {
+          upsert: false,
+          contentType: file.type
+        });
+
+    if (uploadError) {
+      throw new Error(
+        "Screenshot upload failed: " + uploadError.message
+      );
+    }
+
+    const { error } = await supabaseClient.rpc(
+      "submit_app_download_bonus",
+      {
+        p_proof_image_url: upload.path
+      }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    notify(
+      "Screenshot submitted for Admin review",
+      "success"
+    );
+
+    await loadBonus();
+
+  } catch (error) {
+    notify(error.message || "Bonus submission failed", "error");
+
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Submit Screenshot";
+    }
+  }
 }
 
 /* ======================= TRANSACTION HISTORY ======================= */
