@@ -1,185 +1,286 @@
 /* =========================================================
-   BIKASH12 BAJI — Complete Fixed app.js
+   BIKASH12 BAJI
    ROYAL NEON PREMIUM EDITION
-   ========================================================= */
+   COMPLETE NEW APP.JS
+   PART 1 OF 5
+========================================================= */
 
 "use strict";
 
-/* ======================= CONFIGURATION ======================= */
+/* =========================================================
+   1. SUPABASE CONFIGURATION
+========================================================= */
 
-const SUPABASE_URL = "https://yfvntswzolcagfauxons.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_TPjwrOvBZBPffBbfGg2g_A_Zws001wL";
-const ADMIN_UID = "1470dafc-ecc1-49b7-afc3-6b9662f00015";
+const SUPABASE_URL =
+  "https://yfvntswzolcagfauxons.supabase.co";
+
+const SUPABASE_ANON_KEY =
+  "sb_publishable_TPjwrOvBZBPffBbfGg2g_A_Zws001wL";
+
+const ADMIN_UID =
+  "1470dafc-ecc1-49b7-afc3-6b9662f00015";
+
+/* =========================================================
+   2. SUPABASE CLIENT
+========================================================= */
 
 if (!window.supabase) {
-  document.body.innerHTML =
-    '<div style="background:#05070d;color:white;padding:25px;text-align:center">Supabase library load হয়নি। Internet connection পরীক্ষা করে আবার চেষ্টা করুন।</div>';
-  throw new Error("Supabase library not loaded");
+  throw new Error(
+    "Supabase library load হয়নি। Internet connection পরীক্ষা করুন।"
+  );
 }
 
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
-  SUPABASE_ANON_KEY
+  SUPABASE_ANON_KEY,
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  }
 );
+
+/* =========================================================
+   3. GLOBAL APPLICATION STATE
+========================================================= */
 
 let currentUser = null;
 let currentPlayer = null;
+
 let isAdmin = false;
 let isBlocked = false;
-let currentPage = "home";
-let authListenerRegistered = false;
 
-let walletSettings = {
-  virtual_a_number: "",
-  virtual_b_number: ""
-};
+let appInitialized = false;
+let applicationLoading = false;
+
+let currentPage = "home";
+let walletSettings = null;
+
+/* =========================================================
+   4. BASIC HELPERS
+========================================================= */
 
 const $ = (id) => document.getElementById(id);
 
-/* ======================= HELPERS ======================= */
-
-const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;"
-}[c]));
-
-const money = (value) =>
-  "৳ " + Number(value || 0).toLocaleString("en-US");
-
-const dateText = (value) =>
-  value ? new Date(value).toLocaleString("en-BD") : "—";
-
-function notify(message, type = "info") {
-  let box = $("appToast");
-
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "appToast";
-    box.style.cssText =
-      "position:fixed;z-index:99999;left:16px;right:16px;bottom:22px;padding:13px 16px;border-radius:12px;background:#151515;color:#fff;border:1px solid #d6a600;box-shadow:0 5px 25px #000;text-align:center;font-weight:600";
-    document.body.appendChild(box);
-  }
-
-  box.textContent = message;
-  box.style.borderColor =
-    type === "error" ? "#ff5555" :
-    type === "success" ? "#20c997" : "#d6a600";
-  box.style.display = "block";
-
-  clearTimeout(notify.timer);
-  notify.timer = setTimeout(() => {
-    box.style.display = "none";
-  }, 4500);
+function esc(value) {
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    })[character]
+  );
 }
 
-function setMessage(id, message, error = false) {
-  const el = $(id);
-  if (!el) return;
-  el.textContent = message || "";
-  el.style.color = error ? "#ff7777" : "#18c98b";
+function money(value) {
+  const amount = Number(value || 0);
+
+  return "৳ " + amount.toLocaleString("en-IN", {
+    maximumFractionDigits: 2
+  });
 }
 
-function validBangladeshMobile(value) {
-  const clean = String(value || "").replace(/[ -]/g, "");
-  return /^(01[3-9]\d{8}|\+8801[3-9]\d{8})$/.test(clean);
+function dateText(value) {
+  if (!value) return "-";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "-";
+
+  return date.toLocaleString("en-BD", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
 }
 
-/* ======================= AUTH DISPLAY ======================= */
+function notify(message, isError = false) {
+  const oldToast = $("appToast");
+
+  if (oldToast) oldToast.remove();
+
+  const toast = document.createElement("div");
+
+  toast.id = "appToast";
+  toast.textContent = String(message);
+
+  toast.style.cssText = `
+    position:fixed;
+    left:50%;
+    bottom:25px;
+    transform:translateX(-50%);
+    z-index:99999;
+    max-width:90%;
+    padding:13px 20px;
+    border-radius:12px;
+    background:${isError ? "#8b1e1e" : "#174d37"};
+    color:#ffffff;
+    font-size:14px;
+    text-align:center;
+    box-shadow:0 5px 25px #0008;
+  `;
+
+  document.body.appendChild(toast);
+
+  setTimeout(() => toast.remove(), 3500);
+}
+
+function setMessage(id, message, isError = false) {
+  const element = $(id);
+
+  if (!element) return;
+
+  element.textContent = message || "";
+
+  element.style.color = isError
+    ? "#ff7777"
+    : "#55e6a5";
+}
+
+function validBangladeshMobile(number) {
+  return /^01[3-9]\d{8}$/.test(
+    String(number || "").trim()
+  );
+}
+
+function getErrorMessage(error) {
+  return error?.message ||
+    error?.error_description ||
+    "দুঃখিত, একটি সমস্যা হয়েছে। আবার চেষ্টা করুন।";
+}
+
+/* =========================================================
+   5. AUTH SCREEN CONTROL
+========================================================= */
 
 function showAuth() {
-  if ($("authSection")) {
-    $("authSection").hidden = false;
-    $("authSection").style.display = "";
-  }
-  if ($("appSection")) {
-    $("appSection").hidden = true;
-    $("appSection").style.display = "none";
-  }
+  const auth = $("authSection");
+  const app = $("appSection");
+
+  if (auth) auth.hidden = false;
+  if (app) app.hidden = true;
+
+  showAuthTab("login");
 }
 
 function showApplication() {
-  if ($("authSection")) {
-    $("authSection").hidden = true;
-    $("authSection").style.display = "none";
-  }
-  if ($("appSection")) {
-    $("appSection").hidden = false;
-    $("appSection").style.display = "";
-  }
+  const auth = $("authSection");
+  const app = $("appSection");
+
+  if (auth) auth.hidden = true;
+  if (app) app.hidden = false;
 }
 
 function showAuthTab(tab) {
-  if ($("loginForm")) $("loginForm").hidden = tab !== "login";
-  if ($("registerForm")) $("registerForm").hidden = tab !== "register";
-  if ($("resetForm")) $("resetForm").hidden = tab !== "reset";
+  const login = $("loginForm");
+  const register = $("registerForm");
+  const reset = $("resetForm");
 
-  if ($("loginTab")) $("loginTab").classList.toggle("active", tab === "login");
-  if ($("registerTab")) $("registerTab").classList.toggle("active", tab === "register");
+  if (login) login.hidden = tab !== "login";
+  if (register) register.hidden = tab !== "register";
+  if (reset) reset.hidden = tab !== "reset";
 
   setMessage("authMessage", "");
 }
 
-/* ======================= REGISTRATION ======================= */
+/* =========================================================
+   6. REGISTRATION
+========================================================= */
 
 async function registerPlayer(event) {
-  event?.preventDefault();
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
-  const name = $("registerName")?.value.trim();
-  const mobile = $("registerMobile")?.value.trim();
-  const email = $("registerEmail")?.value.trim();
+  const email = $("registerEmail")?.value.trim() || "";
   const password = $("registerPassword")?.value || "";
-  const confirm = $("confirmPassword")?.value || "";
+  const name = $("registerName")?.value.trim() || "";
+  const mobile = $("registerMobile")?.value.trim() || "";
 
-  if (!name || !mobile || !email || !password) {
-    return setMessage("authMessage", "সব তথ্য পূরণ করুন।", true);
+  if (!email || !password || !name || !mobile) {
+    setMessage(
+      "authMessage",
+      "সব তথ্য পূরণ করুন।",
+      true
+    );
+    return;
   }
-  if (!validBangladeshMobile(mobile)) {
-    return setMessage("authMessage", "সঠিক বাংলাদেশি মোবাইল নম্বর দিন।", true);
-  }
+
   if (password.length < 6) {
-    return setMessage("authMessage", "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।", true);
-  }
-  if (password !== confirm) {
-    return setMessage("authMessage", "দুইটি পাসওয়ার্ড মিলছে না।", true);
+    setMessage(
+      "authMessage",
+      "Password কমপক্ষে ৬ অক্ষরের হতে হবে।",
+      true
+    );
+    return;
   }
 
-  const button = $("registerForm")?.querySelector('button[type="submit"]');
+  if (!validBangladeshMobile(mobile)) {
+    setMessage(
+      "authMessage",
+      "সঠিক বাংলাদেশের মোবাইল নম্বর দিন।",
+      true
+    );
+    return;
+  }
+
+  const button = $("registerForm")?.querySelector(
+    'button[type="submit"]'
+  );
+
   if (button) button.disabled = true;
 
+  setMessage("authMessage", "Account তৈরি হচ্ছে...");
+
   try {
-    const { data, error } = await supabaseClient.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          display_name: name,
-          mobile_number: mobile
+    const { data, error } =
+      await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            display_name: name,
+            mobile_number: mobile
+          }
         }
-      }
-    });
+      });
 
     if (error) throw error;
 
-    if (data.session && data.user) {
-      currentUser = data.user;
-      await loadApplication();
-    } else {
+    if (data?.user) {
       setMessage(
         "authMessage",
-        "Registration সফল। Gmail-এ পাঠানো verification link দিয়ে Email Confirm করুন, তারপর Login করুন।"
+        data.session
+          ? "Registration সফল হয়েছে।"
+          : "Registration হয়েছে। Email verification প্রয়োজন হলে Gmail দেখুন।"
       );
+
+      if (data.session) {
+        currentUser = data.user;
+        await loadApplication();
+      }
     }
   } catch (error) {
-    setMessage("authMessage", error.message || "Registration failed", true);
+    console.error("Registration error:", error);
+
+    setMessage(
+      "authMessage",
+      getErrorMessage(error),
+      true
+    );
   } finally {
     if (button) button.disabled = false;
   }
 }
 
-/* ======================= LOGIN ======================= */
+/* =========================================================
+   7. LOGIN
+========================================================= */
 
 async function loginPlayer(event) {
   if (event) {
@@ -187,17 +288,22 @@ async function loginPlayer(event) {
     event.stopPropagation();
   }
 
-  console.log("LOGIN BUTTON WORKING");
-
   const emailInput = $("loginEmail");
   const passwordInput = $("loginPassword");
-  const button = $("loginForm")?.querySelector('button[type="submit"]');
+
+  const button = $("loginForm")?.querySelector(
+    'button[type="submit"]'
+  );
 
   const email = emailInput?.value.trim() || "";
   const password = passwordInput?.value || "";
 
   if (!email || !password) {
-    setMessage("authMessage", "Email ও Password দিন।", true);
+    setMessage(
+      "authMessage",
+      "Email ও Password দিন।",
+      true
+    );
     return;
   }
 
@@ -206,17 +312,16 @@ async function loginPlayer(event) {
   setMessage("authMessage", "Login হচ্ছে...");
 
   try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({
-      email: email,
-      password: password
-    });
+    const { data, error } =
+      await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+      });
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
-    if (!data || !data.user) {
-      throw new Error("Login user পাওয়া যায়নি।");
+    if (!data?.user) {
+      throw new Error("Login User পাওয়া যায়নি।");
     }
 
     currentUser = data.user;
@@ -228,7 +333,7 @@ async function loginPlayer(event) {
 
     setMessage(
       "authMessage",
-      error.message || "Login করা যায়নি। আবার চেষ্টা করুন।",
+      getErrorMessage(error),
       true
     );
 
@@ -237,116 +342,281 @@ async function loginPlayer(event) {
   }
 }
 
-/* ======================= PASSWORD RESET ======================= */
+/* =========================================================
+   8. PASSWORD RESET
+========================================================= */
 
-async function sendPasswordReset(event) {
-  event?.preventDefault();
-
-  const email = $("resetEmail")?.value.trim();
-  if (!email) return setMessage("authMessage", "আপনার Gmail দিন।", true);
-
-  try {
-    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + window.location.pathname
-    });
-    if (error) throw error;
-    setMessage("authMessage", "Password reset link আপনার Gmail-এ পাঠানো হয়েছে।");
-  } catch (error) {
-    setMessage("authMessage", error.message, true);
+async function resetPassword(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
   }
-}
 
-/* ======================= LOGOUT ======================= */
+  const email = $("resetEmail")?.value.trim() || "";
 
-async function logoutPlayer() {
-  try {
-    const { error } = await supabaseClient.auth.signOut();
-    if (error) throw error;
-
-    currentUser = null;
-    currentPlayer = null;
-    isAdmin = false;
-    isBlocked = false;
-    showAuth();
-    showAuthTab("login");
-  } catch (error) {
-    notify(error.message, "error");
-  }
-}
-
-/* ======================= LOAD APPLICATION ======================= */
-
-async function loadApplication() {
-  if (!currentUser) {
-showAuth();
+  if (!email) {
+    setMessage(
+      "authMessage",
+      "আপনার Gmail দিন।",
+      true
+    );
     return;
   }
 
-  isAdmin = currentUser.id === ADMIN_UID;
+  const button = $("resetForm")?.querySelector(
+    'button[type="submit"]'
+  );
+
+  if (button) button.disabled = true;
+
+  setMessage(
+    "authMessage",
+    "Password reset link পাঠানো হচ্ছে..."
+  );
 
   try {
-    const { data, error } = await supabaseClient
-      .from("players")
-      .select("*")
-      .eq("user_id", currentUser.id)
-      .maybeSingle();
+    const { error } =
+      await supabaseClient.auth.resetPasswordForEmail(
+        email,
+        {
+          redirectTo: window.location.origin +
+            window.location.pathname
+        }
+      );
 
     if (error) throw error;
 
-    currentPlayer = data;
+    setMessage(
+      "authMessage",
+      "Gmail-এ Password Reset Link পাঠানো হয়েছে।"
+    );
 
-    if (!currentPlayer && !isAdmin) {
-      showAuth();
-      notify("Player profile পাওয়া যায়নি। Admin-এর সঙ্গে যোগাযোগ করুন।", "error");
+  } catch (error) {
+    console.error("Password reset error:", error);
+
+    setMessage(
+      "authMessage",
+      getErrorMessage(error),
+      true
+    );
+
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+/* =========================================================
+   PART 1 END
+   NEXT: PART 2 — PLAYER PROFILE + APP LOADING
+========================================================= */
+/* =========================================================
+   BIKASH12 BAJI
+   ROYAL NEON PREMIUM EDITION
+   PART 2 OF 5
+========================================================= */
+
+/* =========================================================
+   9. LOAD PLAYER PROFILE
+========================================================= */
+
+async function loadPlayerProfile() {
+  if (!currentUser) {
+    throw new Error("Login User পাওয়া যায়নি।");
+  }
+
+  const { data, error } = await supabaseClient
+    .from("players")
+    .select("*")
+    .eq("user_id", currentUser.id)
+    .maybeSingle();
+
+  if (error) {
+    console.error("Player profile error:", error);
+    throw error;
+  }
+
+  if (!data) {
+    if (currentUser.id === ADMIN_UID) {
+      currentPlayer = {
+        user_id: currentUser.id,
+        display_name: "Administrator",
+        full_name: "Administrator",
+        coins: 0,
+        is_active: true
+      };
+
       return;
     }
 
-    isBlocked = !!currentPlayer && currentPlayer.is_active === false;
+    throw new Error(
+      "আপনার Player Profile পাওয়া যায়নি। Admin-এর সঙ্গে যোগাযোগ করুন।"
+    );
+  }
 
-    showApplication();
-    updateHeader();
+  currentPlayer = data;
+}
 
-    if ($("adminMenuBtn")) {
-      $("adminMenuBtn").hidden = !isAdmin;
-      $("adminMenuBtn").style.display = isAdmin ? "" : "none";
+/* =========================================================
+   10. ADMIN AND PLAYER STATUS
+========================================================= */
+
+function checkAdminStatus() {
+  isAdmin = Boolean(
+    currentUser &&
+    currentUser.id === ADMIN_UID
+  );
+
+  return isAdmin;
+}
+
+function checkBlockedStatus() {
+  if (isAdmin) {
+    isBlocked = false;
+    return false;
+  }
+
+  isBlocked = Boolean(
+    currentPlayer &&
+    (
+      currentPlayer.is_active === false ||
+      currentPlayer.status === "blocked"
+    )
+  );
+
+  return isBlocked;
+}
+
+/* =========================================================
+   11. UPDATE HEADER INFORMATION
+========================================================= */
+
+function updateHeader() {
+  const nameElement = $("headerPlayerName");
+  const balanceElement = $("headerBalance");
+  const adminButton = $("adminMenuBtn");
+
+  const playerName =
+    currentPlayer?.full_name ||
+    currentPlayer?.display_name ||
+    currentUser?.email ||
+    "Player";
+
+  const coins = Number(
+    currentPlayer?.coins ??
+    currentPlayer?.balance ??
+    0
+  );
+
+  if (nameElement) {
+    nameElement.textContent = playerName;
+  }
+
+  if (balanceElement) {
+    balanceElement.textContent = money(coins);
+  }
+
+  if (adminButton) {
+    adminButton.hidden = !isAdmin;
+  }
+}
+
+/* =========================================================
+   12. LOAD APPLICATION
+========================================================= */
+
+async function loadApplication() {
+  if (applicationLoading) return;
+
+  applicationLoading = true;
+
+  try {
+    if (!currentUser) {
+      const { data, error } =
+        await supabaseClient.auth.getSession();
+
+      if (error) throw error;
+
+      currentUser = data?.session?.user || null;
     }
 
+    if (!currentUser) {
+      showAuth();
+      return;
+    }
+
+    checkAdminStatus();
+
+    await loadPlayerProfile();
+
+    checkBlockedStatus();
+
+    updateHeader();
+
+    showApplication();
+
     if (isBlocked) {
-      notify("আপনার Account সাময়িকভাবে Restricted। Support-এ যোগাযোগ করতে পারবেন।", "error");
+      notify(
+        "আপনার Account সাময়িকভাবে বন্ধ। Support-এ যোগাযোগ করুন।",
+        true
+      );
+
       await showPage("support");
     } else {
       await showPage("home");
     }
+
   } catch (error) {
-    console.error("Application load error:", error);
-    notify("Application load error: " + error.message, "error");
+    console.error("Application loading error:", error);
+
+    showAuth();
+
+    setMessage(
+      "authMessage",
+      getErrorMessage(error),
+      true
+    );
+
+  } finally {
+    applicationLoading = false;
   }
 }
 
-/* ======================= HEADER ======================= */
+/* =========================================================
+   13. LOGOUT
+========================================================= */
 
-function updateHeader() {
-  const name = isAdmin
-    ? "Administrator"
-    : (currentPlayer?.display_name || "Player");
-  const coins = currentPlayer?.coins || 0;
+async function logoutPlayer() {
+  try {
+    const { error } =
+      await supabaseClient.auth.signOut();
 
-  if ($("homePlayerInfo")) {
-    $("homePlayerInfo").innerHTML = `
-      <div class="premium-panel player-welcome">
-        <div>Welcome, <b>${esc(name)}</b></div>
-        <h2>${money(coins)}</h2>
-        <small>${isAdmin ? "ADMINISTRATOR" : "ROYAL PLAYER"}</small>
-      </div>`;
+    if (error) throw error;
+
+    currentUser = null;
+    currentPlayer = null;
+
+    isAdmin = false;
+    isBlocked = false;
+
+    currentPage = "home";
+
+    showAuth();
+
+    notify("Logout সফল হয়েছে।");
+
+  } catch (error) {
+    console.error("Logout error:", error);
+
+    notify(getErrorMessage(error), true);
   }
-  if ($("headerPlayerName")) $("headerPlayerName").textContent = name;
-  if ($("headerCoinBalance")) $("headerCoinBalance").textContent = money(coins);
 }
 
-/* ======================= PAGE NAVIGATION ======================= */
+/* =========================================================
+   14. PAGE ELEMENT FINDER
+========================================================= */
 
 function pageElement(page) {
-  const map = {
+  const pageMap = {
     home: "homePage",
     aviator: "aviatorPage",
     profile: "profilePage",
@@ -359,14 +629,23 @@ function pageElement(page) {
     admin: "adminPage"
   };
 
-  return $(map[page]);
+  const elementId = pageMap[page];
+
+  return elementId ? $(elementId) : null;
 }
 
-/* ======================= PAGE SHOW FUNCTION ======================= */
+/* =========================================================
+   15. PAGE NAVIGATION
+========================================================= */
 
 async function showPage(page) {
   if (!currentUser) {
     showAuth();
+    return;
+  }
+
+  if (!pageElement(page)) {
+    notify("এই Page পাওয়া যায়নি।", true);
     return;
   }
 
@@ -375,368 +654,795 @@ async function showPage(page) {
   }
 
   if (page === "admin" && !isAdmin) {
-    notify("Access denied", "error");
-    page = "home";
-  }
-
-  const target = pageElement(page);
-
-  if (!target) {
-    console.error("Page not found:", page);
+    notify("Admin Access অনুমোদিত নয়।", true);
     return;
   }
 
-  document.querySelectorAll(".app-page").forEach(section => {
-    section.hidden = true;
+  document.querySelectorAll(".app-page").forEach((element) => {
+    element.hidden = true;
   });
 
-  target.hidden = false;
+  const target = pageElement(page);
+
+  if (target) {
+    target.hidden = false;
+  }
+
   currentPage = page;
 
-  if (page === "home") await loadHome();
-  if (page === "profile") await loadProfile();
-  if (page === "wallet") await loadWallet();
-  if (page === "security") await loadSecurity();
-  if (page === "bonus") await loadBonus();
-  if (page === "history") await loadHistory();
-  if (page === "support") await loadSupport();
-  if (page === "about") await loadAbout();
-  if (page === "admin") await loadAdminPanel();
+  const menu = $("sideMenu");
+
+  if (menu) {
+    menu.hidden = true;
+  }
+
+  try {
+    switch (page) {
+      case "home":
+        await loadHome();
+        break;
+
+      case "aviator":
+        await loadAviatorPage();
+        break;
+
+      case "profile":
+        await loadProfile();
+        break;
+
+      case "wallet":
+        await loadWallet();
+        break;
+
+      case "security":
+        await loadSecurityPage();
+        break;
+
+      case "bonus":
+        await loadBonusPage();
+        break;
+
+      case "history":
+        await loadHistoryPage();
+        break;
+
+      case "support":
+        await loadSupportPage();
+        break;
+
+      case "about":
+        await loadAboutPage();
+        break;
+
+      case "admin":
+        await loadAdminPanel();
+        break;
+    }
+
+  } catch (error) {
+    console.error("Page loading error:", page, error);
+
+    notify(
+      "Page Load করা যায়নি: " + getErrorMessage(error),
+      true
+    );
+  }
 }
 
-/* ======================= HOME ======================= */
+/* =========================================================
+   16. HOME PAGE
+========================================================= */
 
 async function loadHome() {
-  if (!isAdmin && currentUser) {
-    const { data, error } = await supabaseClient
-      .from("players")
-      .select("*")
-      .eq("user_id", currentUser.id)
-      .maybeSingle();
+  if (!currentUser) return;
 
-    if (!error && data) currentPlayer = data;
+  const nameElement = $("homePlayerName");
+  const balanceElement = $("homeBalance");
+
+  const name =
+    currentPlayer?.full_name ||
+    currentPlayer?.display_name ||
+    "Player";
+
+  const coins = Number(
+    currentPlayer?.coins ??
+    currentPlayer?.balance ??
+    0
+  );
+
+  if (nameElement) {
+    nameElement.textContent = name;
   }
+
+  if (balanceElement) {
+    balanceElement.textContent = money(coins);
+  }
+
   updateHeader();
 }
 
-/* ======================= PROFILE ======================= */
+/* =========================================================
+   17. PROFILE PAGE
+========================================================= */
 
 async function loadProfile() {
-  if (!currentPlayer) return;
+  if (!currentUser || !currentPlayer) return;
 
-  const el = $("profileContent");
-  if (!el) return;
+  const container = $("profileContent");
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h2>♛ My Profile</h2>
-      <div class="profile-avatar">♛</div>
-      <p><b>${esc(currentPlayer.display_name)}</b></p>
-      <p>Player ID: <small>${esc(currentUser.id)}</small>
-        <button type="button" onclick="copyText('${esc(currentUser.id)}')">Copy</button>
-      </p>
-      <p>Email: ${esc(currentUser.email || "")}</p>
-      <p>Mobile: ${esc(currentPlayer.mobile_number || "Not set")}</p>
-      <h3>${money(currentPlayer.coins)}</h3>
-      <form id="profileEditForm">
-        <label>Player Name</label>
-        <input id="editPlayerName" value="${esc(currentPlayer.display_name)}" required>
+  if (!container) return;
+
+  const name =
+    currentPlayer.full_name ||
+    currentPlayer.display_name ||
+    "";
+
+  const mobile =
+    currentPlayer.mobile_number || "";
+
+  const email =
+    currentUser.email || "";
+
+  const coins = Number(
+    currentPlayer.coins ??
+    currentPlayer.balance ??
+    0
+  );
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>MY PROFILE</h2>
+
+      <div class="profile-avatar">
+        👤
+      </div>
+
+      <div class="profile-details">
+        <p>
+          <strong>Name:</strong>
+          ${esc(name)}
+        </p>
+
+        <p>
+          <strong>Email:</strong>
+          ${esc(email)}
+        </p>
+
+        <p>
+          <strong>Mobile:</strong>
+          ${esc(mobile || "Not Added")}
+        </p>
+
+        <p>
+          <strong>Balance:</strong>
+          ${money(coins)}
+        </p>
+
+        <p>
+          <strong>Account:</strong>
+          ${isAdmin ? "Administrator" : "Player"}
+        </p>
+      </div>
+
+      <form id="profileUpdateForm">
+
+        <label>Full Name</label>
+
+        <input
+          id="profileName"
+          type="text"
+          value="${esc(name)}"
+          maxlength="80"
+          required
+        >
+
         <label>Mobile Number</label>
-        <input id="editPlayerMobile" value="${esc(currentPlayer.mobile_number || "")}" required>
-        <button class="royal-button" type="submit">Save Profile</button>
-      </form>
-    </section>`;
 
-  $("profileEditForm")?.addEventListener("submit", saveProfile);
+        <input
+          id="profileMobile"
+          type="tel"
+          value="${esc(mobile)}"
+          maxlength="11"
+          placeholder="01XXXXXXXXX"
+        >
+
+        <button
+          class="royal-button"
+          type="submit"
+        >
+          SAVE PROFILE
+        </button>
+
+      </form>
+
+      <p id="profileMessage"></p>
+    </div>
+  `;
+
+  $("profileUpdateForm")?.addEventListener(
+    "submit",
+    saveProfile
+  );
 }
+
+/* =========================================================
+   18. SAVE PROFILE
+========================================================= */
 
 async function saveProfile(event) {
-  event.preventDefault();
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
-  const name = $("editPlayerName")?.value.trim();
-  const mobile = $("editPlayerMobile")?.value.trim();
+  const name = $("profileName")?.value.trim() || "";
+  const mobile = $("profileMobile")?.value.trim() || "";
 
-  if (!name || !mobile) return notify("নাম ও মোবাইল নম্বর দিন।", "error");
-  if (!validBangladeshMobile(mobile)) return notify("সঠিক বাংলাদেশি মোবাইল নম্বর দিন।", "error");
+  if (!name) {
+    setMessage(
+      "profileMessage",
+      "আপনার নাম লিখুন।",
+      true
+    );
+    return;
+  }
 
-  const { error } = await supabaseClient.rpc("update_player_profile", {
-    p_display_name: name,
-    p_mobile_number: mobile
-  });
+  if (mobile && !validBangladeshMobile(mobile)) {
+    setMessage(
+      "profileMessage",
+      "সঠিক মোবাইল নম্বর দিন।",
+      true
+    );
+    return;
+  }
 
-  if (error) return notify(error.message, "error");
+  try {
+    setMessage(
+      "profileMessage",
+      "Profile Update হচ্ছে..."
+    );
 
-  currentPlayer.display_name = name;
-  currentPlayer.mobile_number = mobile;
-  updateHeader();
-  notify("Profile updated successfully", "success");
-  await loadProfile();
+    const { error } = await supabaseClient.rpc(
+      "update_player_profile",
+      {
+        p_display_name: name,
+        p_mobile_number: mobile
+      }
+    );
+
+    if (error) throw error;
+
+    await loadPlayerProfile();
+
+    updateHeader();
+
+    setMessage(
+      "profileMessage",
+      "Profile সফলভাবে Update হয়েছে।"
+    );
+
+    await loadProfile();
+
+  } catch (error) {
+    console.error("Profile update error:", error);
+
+    setMessage(
+      "profileMessage",
+      getErrorMessage(error),
+      true
+    );
+  }
 }
 
-/* ======================= WALLET SETTINGS ======================= */
+/* =========================================================
+   PART 2 END
+   NEXT: PART 3 — WALLET + DEPOSIT + WITHDRAWAL
+========================================================= */
+/* =========================================================
+   BIKASH12 BAJI
+   ROYAL NEON PREMIUM EDITION
+   PART 3 OF 5
+========================================================= */
+
+/* =========================================================
+   19. LOAD WALLET SETTINGS
+========================================================= */
 
 async function getWalletSettings() {
   const { data, error } = await supabaseClient
     .from("virtual_credit_settings")
-    .select("virtual_a_number,virtual_b_number")
+    .select("*")
     .eq("id", 1)
     .maybeSingle();
 
-  if (!error && data) walletSettings = data;
+  if (error) {
+    console.error("Wallet settings error:", error);
+    throw error;
+  }
+
+  walletSettings = data || {};
+
   return walletSettings;
 }
 
-function setWalletPaymentMethod(method) {
-  const input = $("depositMethod");
-  if (input) input.value = method;
-
-  document.querySelectorAll("#depositForm .wallet-method").forEach(card => {
-    card.classList.toggle("selected", card.dataset.method === method);
-  });
-  updateWalletPaymentNumber(method);
-}
-
-function setWithdrawalMethod(method) {
-  const input = $("withdrawMethod");
-  if (input) input.value = method;
-
-  document.querySelectorAll("#withdrawalForm .withdraw-method").forEach(card => {
-    card.classList.toggle("selected", card.dataset.withdrawMethod === method);
-  });
-}
-
-/* ======================= PLAYER WALLET ======================= */
+/* =========================================================
+   20. WALLET PAGE
+========================================================= */
 
 async function loadWallet() {
-  const el = $("walletContent");
-  if (!el) return;
+  if (!currentUser) return;
 
-  await getWalletSettings();
+  const container = $("walletContent");
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h2>♛ My Wallet</h2>
-      <h3>${money(currentPlayer?.coins || 0)}</h3>
-      <hr>
+  if (!container) return;
 
-      <div class="deposit-section wallet-section">
-        <h3>Deposit</h3>
-        <form id="depositForm" class="wallet-form">
-          <label>Payment Method</label>
-          <div class="wallet-methods">
-            <button type="button" class="wallet-method selected" data-method="virtual_a">
-              <span class="bkash-icon">b</span><span class="wallet-method-name">bKash</span><span class="wallet-method-check">✓</span>
-            </button>
-            <button type="button" class="wallet-method" data-method="virtual_b">
-              <span class="nagad-icon">N</span><span class="wallet-method-name">Nagad</span><span class="wallet-method-check">✓</span>
-            </button>
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>MY WALLET</h2>
+      <p>Available Balance</p>
+      <h1 id="walletBalance">${money(
+        currentPlayer?.coins ??
+        currentPlayer?.balance ??
+        0
+      )}</h1>
+    </div>
+
+    <div id="walletPaymentArea">
+      <p>Payment information লোড হচ্ছে...</p>
+    </div>
+
+    <div id="walletForms"></div>
+
+    <div id="depositHistory"></div>
+
+    <div id="withdrawalHistory"></div>
+  `;
+
+  try {
+    const settings = await getWalletSettings();
+
+    const paymentArea = $("walletPaymentArea");
+
+    if (paymentArea) {
+      const bkash = settings.virtual_a || "";
+      const nagad = settings.virtual_b || "";
+
+      paymentArea.innerHTML = `
+        <div class="royal-card">
+          <h3>SELECT PAYMENT METHOD</h3>
+
+          <div class="payment-method-card">
+            <h3>🩷 bKash</h3>
+            <p>${esc(bkash || "Number not available")}</p>
+
+            ${
+              bkash
+                ? `<button type="button"
+                    class="royal-button"
+                    onclick="copyText('${esc(bkash)}')">
+                    COPY bKASH NUMBER
+                   </button>`
+                : ""
+            }
           </div>
-          <input type="hidden" id="depositMethod" value="virtual_a">
-          <label>Payment Number</label>
-          <div class="wallet-payment-number">
-            <strong id="walletPaymentNumber">Loading...</strong>
-            <button type="button" id="copyPaymentNumberBtn">Copy</button>
+
+          <div class="payment-method-card">
+            <h3>🟠 Nagad</h3>
+            <p>${esc(nagad || "Number not available")}</p>
+
+            ${
+              nagad
+                ? `<button type="button"
+                    class="royal-button"
+                    onclick="copyText('${esc(nagad)}')">
+                    COPY NAGAD NUMBER
+                   </button>`
+                : ""
+            }
           </div>
-          <label>Amount</label>
-<input id="depositAmount" type="number" min="1" step="1" required>
-          <label>Transaction Reference (Optional)</label>
-          <input id="depositReference" type="text" placeholder="Transaction ID">
-          <button class="wallet-submit deposit-submit" type="submit">Submit Deposit Request</button>
-        </form>
-      </div>
+        </div>
+      `;
+    }
 
-      <hr>
+    renderWalletForms();
 
-      <div class="withdrawal-section wallet-section">
-        <h3>Withdrawal</h3>
-        <form id="withdrawalForm" class="wallet-form">
-          <label>Withdrawal Method</label>
-          <div class="wallet-methods">
-            <button type="button" class="wallet-method withdraw-method selected" data-withdraw-method="bkash">
-              <span class="bkash-icon">b</span><span class="wallet-method-name">bKash</span><span class="wallet-method-check">✓</span>
-            </button>
-            <button type="button" class="wallet-method withdraw-method" data-withdraw-method="nagad">
-              <span class="nagad-icon">N</span><span class="wallet-method-name">Nagad</span><span class="wallet-method-check">✓</span>
-            </button>
-          </div>
-          <input type="hidden" id="withdrawMethod" value="bkash">
-          <label>Your Mobile Number</label>
-          <input id="withdrawMobile" type="tel" placeholder="01XXXXXXXXX" required>
-          <label>Amount</label>
-          <input id="withdrawAmount" type="number" min="1" step="1" required>
-          <label>Transaction PIN</label>
-          <input id="withdrawPin" type="password" inputmode="numeric" maxlength="6" required>
-          <button class="wallet-submit withdrawal-submit" type="submit">Submit Withdrawal Request</button>
-        </form>
-      </div>
+    await loadPlayerDepositHistory();
+    await loadPlayerWithdrawalHistory();
 
-      <hr>
-      <h3>Deposit History</h3>
-      <div id="depositHistoryList">Loading...</div>
-      <h3>Withdrawal History</h3>
-      <div id="withdrawalHistoryList">Loading...</div>
-    </section>`;
+  } catch (error) {
+    console.error("Wallet loading error:", error);
 
-  document.querySelectorAll("#depositForm .wallet-method").forEach(card => {
-    card.addEventListener("click", () => setWalletPaymentMethod(card.dataset.method));
-  });
-
-  document.querySelectorAll("#withdrawalForm .withdraw-method").forEach(card => {
-    card.addEventListener("click", () => setWithdrawalMethod(card.dataset.withdrawMethod));
-  });
-
-  $("copyPaymentNumberBtn")?.addEventListener("click", () => {
-    copyText($("walletPaymentNumber")?.textContent.trim() || "");
-  });
-
-  $("depositForm")?.addEventListener("submit", submitDeposit);
-  $("withdrawalForm")?.addEventListener("submit", submitWithdrawal);
-
-  setWalletPaymentMethod("virtual_a");
-  setWithdrawalMethod("bkash");
-
-  await Promise.all([
-    loadPlayerDepositHistory(),
-    loadPlayerWithdrawalHistory()
-  ]);
-}
-
-function updateWalletPaymentNumber(method) {
-  const selectedMethod = method || $("depositMethod")?.value || "virtual_a";
-  const number = selectedMethod === "virtual_b"
-    ? walletSettings.virtual_b_number
-    : walletSettings.virtual_a_number;
-
-  if ($("walletPaymentNumber")) {
-    $("walletPaymentNumber").textContent = number || "Number not set";
+    if ($("walletPaymentArea")) {
+      $("walletPaymentArea").innerHTML = `
+        <p class="error-message">
+          Wallet Settings লোড করা যায়নি:
+          ${esc(getErrorMessage(error))}
+        </p>
+      `;
+    }
   }
 }
 
-/* ======================= DEPOSIT SUBMIT ======================= */
+/* =========================================================
+   21. WALLET FORMS
+========================================================= */
+
+function renderWalletForms() {
+  const container = $("walletForms");
+
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>DEPOSIT REQUEST</h2>
+
+      <form id="depositForm">
+
+        <label>Payment Method</label>
+
+        <select id="depositMethod" required>
+          <option value="">Select Method</option>
+          <option value="bKash">bKash</option>
+          <option value="Nagad">Nagad</option>
+        </select>
+
+        <label>Deposit Amount</label>
+
+        <input
+          id="depositAmount"
+          type="number"
+          min="1"
+          step="1"
+          placeholder="Enter Amount"
+          required
+        >
+
+        <label>Transaction Reference</label>
+
+        <input
+          id="depositReference"
+          type="text"
+          maxlength="100"
+          placeholder="Transaction ID / Reference"
+        >
+
+        <button
+          class="royal-button"
+          type="submit"
+        >
+          SUBMIT DEPOSIT
+        </button>
+
+        <p id="depositMessage"></p>
+      </form>
+    </div>
+
+    <div class="royal-card">
+      <h2>WITHDRAWAL REQUEST</h2>
+
+      <form id="withdrawalForm">
+
+        <label>Payment Method</label>
+
+        <select id="withdrawalMethod" required>
+          <option value="">Select Method</option>
+          <option value="bKash">bKash</option>
+          <option value="Nagad">Nagad</option>
+        </select>
+
+        <label>Your Mobile Number</label>
+
+        <input
+          id="withdrawalMobile"
+          type="tel"
+          maxlength="11"
+          placeholder="01XXXXXXXXX"
+          required
+        >
+
+        <label>Withdrawal Amount</label>
+
+        <input
+          id="withdrawalAmount"
+          type="number"
+          min="1"
+          step="1"
+          placeholder="Enter Amount"
+          required
+        >
+
+        <label>Transaction PIN</label>
+
+        <input
+          id="withdrawalPin"
+          type="password"
+          inputmode="numeric"
+          minlength="4"
+          maxlength="6"
+          placeholder="Enter PIN"
+          required
+        >
+
+        <button
+          class="royal-button"
+          type="submit"
+        >
+          SUBMIT WITHDRAWAL
+        </button>
+
+        <p id="withdrawalMessage"></p>
+      </form>
+    </div>
+  `;
+
+  $("depositForm")?.addEventListener(
+    "submit",
+    submitDeposit
+  );
+
+  $("withdrawalForm")?.addEventListener(
+    "submit",
+    submitWithdrawal
+  );
+}
+
+/* =========================================================
+   22. SUBMIT DEPOSIT
+========================================================= */
 
 async function submitDeposit(event) {
-  event.preventDefault();
-
-  const amount = Number($("depositAmount")?.value);
-  const method = $("depositMethod")?.value;
-  const reference = $("depositReference")?.value.trim();
-
-  if (!Number.isInteger(amount) || amount <= 0) {
-    return notify("সঠিক Amount দিন।", "error");
-  }
-  if (!["virtual_a", "virtual_b"].includes(method)) {
-    return notify("Payment Method নির্বাচন করুন।", "error");
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
   }
 
-  const button = $("depositForm")?.querySelector('button[type="submit"]');
+  const method = $("depositMethod")?.value || "";
+
+  const amount = Number(
+    $("depositAmount")?.value || 0
+  );
+
+  const reference =
+    $("depositReference")?.value.trim() || "";
+
+  if (!["bKash", "Nagad"].includes(method)) {
+    setMessage(
+      "depositMessage",
+      "Payment Method নির্বাচন করুন।",
+      true
+    );
+    return;
+  }
+
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    setMessage(
+      "depositMessage",
+      "সঠিক Deposit Amount দিন।",
+      true
+    );
+    return;
+  }
+
+  const button = $("depositForm")?.querySelector(
+    'button[type="submit"]'
+  );
+
   if (button) button.disabled = true;
 
+  setMessage(
+    "depositMessage",
+    "Deposit Request পাঠানো হচ্ছে..."
+  );
+
   try {
-    const { error } = await supabaseClient.rpc("submit_deposit_request", {
-      p_amount: amount,
-      p_payment_method: method,
-      p_reference_id: reference || null
-    });
+    const { error } = await supabaseClient.rpc(
+      "submit_deposit_request",
+      {
+        p_method: method,
+        p_amount: amount,
+        p_reference: reference
+      }
+    );
+
     if (error) throw error;
 
-    notify("Deposit request Admin-এর কাছে পাঠানো হয়েছে।", "success");
-    $("depositForm").reset();
-    setWalletPaymentMethod("virtual_a");
+    $("depositForm")?.reset();
+
+    setMessage(
+      "depositMessage",
+      "Deposit Request সফলভাবে জমা হয়েছে। Admin Approval-এর জন্য অপেক্ষা করুন।"
+    );
+
     await loadPlayerDepositHistory();
+
   } catch (error) {
-    notify(error.message, "error");
+    console.error("Deposit error:", error);
+
+    setMessage(
+      "depositMessage",
+      getErrorMessage(error),
+      true
+    );
   } finally {
     if (button) button.disabled = false;
   }
 }
 
-/* ======================= WITHDRAWAL SUBMIT ======================= */
+/* =========================================================
+   23. SUBMIT WITHDRAWAL
+========================================================= */
 
 async function submitWithdrawal(event) {
-  event.preventDefault();
-
-  const mobile = $("withdrawMobile")?.value.trim() || "";
-  const cleanMobile = mobile.replace(/[ -]/g, "");
-  const amount = Number($("withdrawAmount")?.value);
-  const pin = $("withdrawPin")?.value || "";
-  const method = $("withdrawMethod")?.value;
-
-  if (!validBangladeshMobile(cleanMobile)) {
-    return notify("সঠিক বাংলাদেশি মোবাইল নম্বর দিন।", "error");
-  }
-  if (!Number.isInteger(amount) || amount <= 0) {
-    return notify("সঠিক Amount দিন।", "error");
-  }
-  if (!/^\d{4}(\d{2})?$/.test(pin)) {
-    return notify("৪ অথবা ৬ সংখ্যার PIN দিন।", "error");
-  }
-  if (!["bkash", "nagad"].includes(method)) {
-    return notify("Withdrawal Method নির্বাচন করুন।", "error");
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
   }
 
-  const button = $("withdrawalForm")?.querySelector('button[type="submit"]');
+  const method =
+    $("withdrawalMethod")?.value || "";
+
+  const mobile =
+    $("withdrawalMobile")?.value.trim() || "";
+
+  const amount = Number(
+    $("withdrawalAmount")?.value || 0
+  );
+
+  const pin =
+    $("withdrawalPin")?.value || "";
+
+  if (!["bKash", "Nagad"].includes(method)) {
+    setMessage(
+      "withdrawalMessage",
+      "Payment Method নির্বাচন করুন।",
+      true
+    );
+    return;
+  }
+
+  if (!validBangladeshMobile(mobile)) {
+    setMessage(
+      "withdrawalMessage",
+      "সঠিক মোবাইল নম্বর দিন।",
+      true
+    );
+    return;
+  }
+
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    setMessage(
+      "withdrawalMessage",
+      "সঠিক Withdrawal Amount দিন।",
+      true
+    );
+    return;
+  }
+
+  if (!/^\d{4,6}$/.test(pin)) {
+    setMessage(
+      "withdrawalMessage",
+      "৪ অথবা ৬ সংখ্যার Transaction PIN দিন।",
+      true
+    );
+    return;
+  }
+
+  const button = $("withdrawalForm")?.querySelector(
+    'button[type="submit"]'
+  );
+
   if (button) button.disabled = true;
 
+  setMessage(
+    "withdrawalMessage",
+    "Withdrawal Request পাঠানো হচ্ছে..."
+  );
+
   try {
-    const { error } = await supabaseClient.rpc("submit_withdrawal_request", {
-      p_mobile_number: cleanMobile,
-      p_amount: amount,
-      p_pin: pin,
-      p_payment_method: method
-    });
+    const { error } = await supabaseClient.rpc(
+      "submit_withdrawal_request",
+      {
+        p_method: method,
+        p_mobile_number: mobile,
+        p_amount: amount,
+        p_transaction_pin: pin
+      }
+    );
+
     if (error) throw error;
 
-    notify("Withdrawal request পাঠানো হয়েছে।", "success");
-    $("withdrawalForm").reset();
-    $("withdrawMobile").value = "";
-    setWithdrawalMethod("bkash");
+    $("withdrawalForm")?.reset();
+
+    setMessage(
+      "withdrawalMessage",
+      "Withdrawal Request জমা হয়েছে। Admin Review-এর জন্য অপেক্ষা করুন।"
+    );
+
     await loadPlayerWithdrawalHistory();
+
   } catch (error) {
-    notify(error.message, "error");
+    console.error("Withdrawal error:", error);
+
+    setMessage(
+      "withdrawalMessage",
+      getErrorMessage(error),
+      true
+    );
   } finally {
     if (button) button.disabled = false;
   }
 }
 
-/* ======================= PLAYER DEPOSIT HISTORY ======================= */
+/* =========================================================
+   24. PLAYER DEPOSIT HISTORY
+========================================================= */
 
 async function loadPlayerDepositHistory() {
-  const box = $("depositHistoryList");
-  if (!box || !currentUser) return;
+  const container = $("depositHistory");
+
+  if (!container || !currentUser) return;
 
   const { data, error } = await supabaseClient
     .from("deposit_requests")
-    .select("id,amount,payment_method,reference_id,status,created_at")
+    .select("*")
     .eq("user_id", currentUser.id)
     .order("created_at", { ascending: false })
     .limit(30);
 
   if (error) {
-    box.textContent = error.message;
+    console.error("Deposit history error:", error);
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>DEPOSIT HISTORY</h3>
+        <p>History লোড করা যায়নি।</p>
+      </div>
+    `;
+
     return;
   }
 
-  box.innerHTML = data?.length
-    ? data.map(row => `
-      <div class="wallet-history-item">
-        <div>
-          <strong>${money(row.amount)}</strong>
-          <p>${esc(row.payment_method)}</p>
-          <small>${esc(row.reference_id || "No reference")}</small>
-        </div>
-        <div class="wallet-history-right">
-          <span class="wallet-status">${esc(row.status)}</span>
-          <small>${dateText(row.created_at)}</small>
-        </div>
-      </div>`).join("")
-    : "<p>No deposit history</p>";
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>DEPOSIT HISTORY</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>
+                  <strong>${money(item.amount)}</strong>
+                </p>
+
+                <p>
+                  Method: ${esc(item.method || "-")}
+                </p>
+
+                <p>
+                  Status: ${esc(item.status || "pending")}
+                </p>
+
+                <p>
+                  Date: ${esc(dateText(item.created_at))}
+                </p>
+              </div>
+            `).join("")
+          : "<p>No Deposit History Found.</p>"
+      }
+    </div>
+  `;
 }
 
-/* ======================= PLAYER WITHDRAWAL HISTORY ======================= */
+/* =========================================================
+   25. PLAYER WITHDRAWAL HISTORY
+========================================================= */
 
 async function loadPlayerWithdrawalHistory() {
-  const box = $("withdrawalHistoryList");
-  if (!box || !currentUser) return;
+  const container = $("withdrawalHistory");
+
+  if (!container || !currentUser) return;
 
   const { data, error } = await supabaseClient
     .from("withdrawal_requests")
@@ -746,263 +1452,554 @@ async function loadPlayerWithdrawalHistory() {
     .limit(30);
 
   if (error) {
-    box.textContent = error.message;
+    console.error("Withdrawal history error:", error);
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>WITHDRAWAL HISTORY</h3>
+        <p>History লোড করা যায়নি।</p>
+      </div>
+    `;
+
     return;
   }
 
-  box.innerHTML = data?.length
-    ? data.map(row => `
-      <div class="wallet-history-item">
-        <div>
-          <strong>${money(row.amount)}</strong>
-          <p>${esc(row.payment_method || "")} • ${esc(row.mobile_number || "")}</p>
-        </div>
-        <div class="wallet-history-right">
-          <span class="wallet-status">${esc(row.status)}</span>
-          <small>${dateText(row.created_at)}</small>
-        </div>
-      </div>`).join("")
-    : "<p>No withdrawal history</p>";
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>WITHDRAWAL HISTORY</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>
+                  <strong>${money(item.amount)}</strong>
+                </p>
+
+                <p>
+                  Method: ${esc(item.method || "-")}
+                </p>
+
+                <p>
+                  Mobile: ${esc(item.mobile_number || "-")}
+                </p>
+
+                <p>
+                  Status: ${esc(item.status || "pending")}
+                </p>
+
+                <p>
+                  Date: ${esc(dateText(item.created_at))}
+                </p>
+              </div>
+            `).join("")
+          : "<p>No Withdrawal History Found.</p>"
+      }
+    </div>
+  `;
 }
 
-/* ======================= SECURITY CENTER ======================= */
+/* =========================================================
+   26. COPY PAYMENT NUMBER
+========================================================= */
 
-async function loadSecurity() {
-  const el = $("securityContent");
-  if (!el) return;
+async function copyText(value) {
+  try {
+    await navigator.clipboard.writeText(
+      String(value || "")
+    );
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h2>Security Center</h2>
-      <h3>Create / Change Transaction PIN</h3>
-      <form id="pinForm">
-        <label>New PIN (4 or 6 digits)</label>
-        <input id="newPin" type="password" inputmode="numeric" maxlength="6" required>
+    notify("Copy হয়েছে।");
+
+  } catch (error) {
+    console.error("Copy error:", error);
+
+    notify(
+      "Copy করা যায়নি। নম্বরটি হাতে Copy করুন।",
+      true
+    );
+  }
+}
+
+/* =========================================================
+   PART 3 END
+   NEXT: PART 4 — SECURITY + BONUS + HISTORY + SUPPORT
+========================================================= */
+
+/* =========================================================
+   BIKASH12 BAJI
+   ROYAL NEON PREMIUM EDITION
+   PART 4 OF 5
+========================================================= */
+
+/* =========================================================
+   27. SECURITY PAGE
+========================================================= */
+
+async function loadSecurityPage() {
+  const container = $("securityContent");
+
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>SECURITY SETTINGS</h2>
+
+      <form id="pinSetupForm">
+        <h3>SET / CHANGE TRANSACTION PIN</h3>
+
+        <label>New PIN</label>
+        <input
+          id="newTransactionPin"
+          type="password"
+          inputmode="numeric"
+          minlength="4"
+          maxlength="6"
+          required
+        >
+
         <label>Confirm PIN</label>
-        <input id="confirmPin" type="password" inputmode="numeric" maxlength="6" required>
-        <button class="royal-button" type="submit">Save PIN</button>
+        <input
+          id="confirmTransactionPin"
+          type="password"
+          inputmode="numeric"
+          minlength="4"
+          maxlength="6"
+          required
+        >
+
+        <button class="royal-button" type="submit">
+          SAVE SECURITY PIN
+        </button>
+
+        <p id="pinSetupMessage"></p>
       </form>
-      <hr>
-      <h3>Forgot PIN?</h3>
+    </div>
+
+    <div class="royal-card">
+      <h3>PIN RESET REQUEST</h3>
+
       <form id="pinResetForm">
         <label>Registered Mobile Number</label>
-        <input id="pinResetMobile" type="tel" value="${esc(currentPlayer?.mobile_number || "")}" required>
-        <button class="royal-button" type="submit">Request PIN Reset</button>
-      </form>
-    </section>`;
 
-  $("pinForm")?.addEventListener("submit", setPlayerPin);
-  $("pinResetForm")?.addEventListener("submit", requestPinReset);
+        <input
+          id="pinResetMobile"
+          type="tel"
+          maxlength="11"
+          placeholder="01XXXXXXXXX"
+          required
+        >
+
+        <label>Reason</label>
+
+        <textarea
+          id="pinResetReason"
+          maxlength="500"
+          placeholder="Why do you need a PIN reset?"
+        ></textarea>
+
+        <button class="royal-button" type="submit">
+          REQUEST PIN RESET
+        </button>
+
+        <p id="pinResetMessage"></p>
+      </form>
+    </div>
+  `;
+
+  $("pinSetupForm")?.addEventListener(
+    "submit",
+    setTransactionPin
+  );
+
+  $("pinResetForm")?.addEventListener(
+    "submit",
+    submitPinResetRequest
+  );
 }
 
-async function setPlayerPin(event) {
-  event.preventDefault();
+/* =========================================================
+   28. SET TRANSACTION PIN
+========================================================= */
 
-const pin = $("newPin")?.value || "";
-  const confirmPin = $("confirmPin")?.value || "";
+async function setTransactionPin(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  const pin = $("newTransactionPin")?.value || "";
+  const confirmPin =
+    $("confirmTransactionPin")?.value || "";
 
   if (!/^\d{4}(\d{2})?$/.test(pin)) {
-    return notify("PIN অবশ্যই ৪ অথবা ৬ সংখ্যার হতে হবে।", "error");
+    setMessage(
+      "pinSetupMessage",
+      "PIN ৪ অথবা ৬ সংখ্যার হতে হবে।",
+      true
+    );
+    return;
   }
-  if (pin !== confirmPin) return notify("PIN মিলছে না।", "error");
 
-  const { error } = await supabaseClient.rpc("set_transaction_pin", {
-    p_new_pin: pin
-  });
-  if (error) return notify(error.message, "error");
+  if (pin !== confirmPin) {
+    setMessage(
+      "pinSetupMessage",
+      "দুটি PIN মিলছে না।",
+      true
+    );
+    return;
+  }
 
-  notify("Transaction PIN saved", "success");
-  $("pinForm").reset();
+  try {
+    setMessage(
+      "pinSetupMessage",
+      "PIN সংরক্ষণ হচ্ছে..."
+    );
+
+    const { error } = await supabaseClient.rpc(
+      "set_transaction_pin",
+      {
+        p_pin: pin
+      }
+    );
+
+    if (error) throw error;
+
+    $("pinSetupForm")?.reset();
+
+    setMessage(
+      "pinSetupMessage",
+      "Transaction PIN সফলভাবে সংরক্ষিত হয়েছে।"
+    );
+
+  } catch (error) {
+    console.error("PIN setup error:", error);
+
+    setMessage(
+      "pinSetupMessage",
+      getErrorMessage(error),
+      true
+    );
+  }
 }
 
-async function requestPinReset(event) {
-  event.preventDefault();
+/* =========================================================
+   29. PIN RESET REQUEST
+========================================================= */
 
-  const mobile = $("pinResetMobile")?.value.trim();
+async function submitPinResetRequest(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  const mobile =
+    $("pinResetMobile")?.value.trim() || "";
+
+  const reason =
+    $("pinResetReason")?.value.trim() || "";
+
   if (!validBangladeshMobile(mobile)) {
-    return notify("সঠিক বাংলাদেশি মোবাইল নম্বর দিন।", "error");
+    setMessage(
+      "pinResetMessage",
+      "সঠিক মোবাইল নম্বর দিন।",
+      true
+    );
+    return;
   }
 
-  const { error } = await supabaseClient.rpc("submit_pin_reset_request", {
-    p_mobile_number: mobile
-  });
-  if (error) return notify(error.message, "error");
+  if (
+    currentPlayer?.mobile_number &&
+    currentPlayer.mobile_number !== mobile
+  ) {
+    setMessage(
+      "pinResetMessage",
+      "নম্বরটি আপনার Profile-এর নম্বরের সঙ্গে মিলছে না।",
+      true
+    );
+    return;
+  }
 
-  notify("PIN reset request Admin-এর কাছে পাঠানো হয়েছে।", "success");
-  $("pinResetForm").reset();
+  try {
+    setMessage(
+      "pinResetMessage",
+      "PIN Reset Request পাঠানো হচ্ছে..."
+    );
+
+    const { error } = await supabaseClient.rpc(
+      "submit_pin_reset_request",
+      {
+        p_mobile_number: mobile,
+        p_reason: reason
+      }
+    );
+
+    if (error) throw error;
+
+    $("pinResetForm")?.reset();
+
+    setMessage(
+      "pinResetMessage",
+      "PIN Reset Request জমা হয়েছে। Admin Approval-এর জন্য অপেক্ষা করুন।"
+    );
+
+  } catch (error) {
+    console.error("PIN reset error:", error);
+
+    setMessage(
+      "pinResetMessage",
+      getErrorMessage(error),
+      true
+    );
+  }
 }
 
-/* ======================= VIP & BONUS ======================= */
+/* =========================================================
+   30. BONUS PAGE
+========================================================= */
 
-async function loadBonus() {
-  const el = $("bonusContent");
-  if (!el || !currentUser) return;
+async function loadBonusPage() {
+  const container = $("bonusContent");
+
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>APP DOWNLOAD BONUS</h2>
+
+      <h1>৳ 199</h1>
+
+      <p>
+        App Download সম্পন্ন করে Screenshot জমা দিন।
+        Admin Approval-এর পর Bonus যুক্ত হবে।
+      </p>
+
+      <form id="appBonusForm">
+
+        <label>Upload Screenshot</label>
+
+        <input
+          id="bonusScreenshot"
+          type="file"
+          accept="image/*"
+          required
+        >
+
+        <label>Note (Optional)</label>
+
+        <textarea
+          id="bonusNote"
+          maxlength="300"
+          placeholder="Write a short note"
+        ></textarea>
+
+        <button class="royal-button" type="submit">
+          SUBMIT BONUS REQUEST
+        </button>
+
+        <p id="bonusMessage"></p>
+
+      </form>
+    </div>
+
+    <div id="bonusHistory"></div>
+  `;
+
+  $("appBonusForm")?.addEventListener(
+    "submit",
+    submitAppDownloadBonus
+  );
+
+  await loadBonusHistory();
+}
+
+/* =========================================================
+   31. SUBMIT APP DOWNLOAD BONUS
+========================================================= */
+
+async function submitAppDownloadBonus(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  const file = $("bonusScreenshot")?.files?.[0];
+
+  const note = $("bonusNote")?.value.trim() || "";
+
+  if (!file) {
+    setMessage(
+      "bonusMessage",
+      "Screenshot নির্বাচন করুন।",
+      true
+    );
+    return;
+  }
+
+  if (!file.type.startsWith("image/")) {
+    setMessage(
+      "bonusMessage",
+      "শুধু Image File Upload করা যাবে।",
+      true
+    );
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    setMessage(
+      "bonusMessage",
+      "Image সর্বোচ্চ ৫ MB হতে পারবে।",
+      true
+    );
+    return;
+  }
+
+  const button = $("appBonusForm")?.querySelector(
+    'button[type="submit"]'
+  );
+
+  if (button) button.disabled = true;
+
+  try {
+    setMessage(
+      "bonusMessage",
+      "Screenshot Upload হচ্ছে..."
+    );
+
+    const extension =
+      file.name.split(".").pop().toLowerCase();
+
+    const filePath =
+      currentUser.id +
+      "/" +
+      Date.now() +
+      "." +
+      extension;
+
+    const { error: uploadError } =
+      await supabaseClient.storage
+        .from("app-download-screenshots")
+        .upload(filePath, file, {
+          cacheControl: "3600",
+          upsert: false
+        });
+
+    if (uploadError) throw uploadError;
+
+    const { data: urlData } =
+      supabaseClient.storage
+        .from("app-download-screenshots")
+        .getPublicUrl(filePath);
+
+    const proofUrl = urlData?.publicUrl || "";
+
+    const { error } = await supabaseClient.rpc(
+      "submit_app_download_bonus",
+      {
+        p_screenshot_url: proofUrl,
+        p_note: note
+      }
+    );
+
+    if (error) throw error;
+
+    $("appBonusForm")?.reset();
+
+    setMessage(
+      "bonusMessage",
+      "Bonus Request জমা হয়েছে। Admin Approval-এর জন্য অপেক্ষা করুন।"
+    );
+
+    await loadBonusHistory();
+
+  } catch (error) {
+    console.error("Bonus submission error:", error);
+
+    setMessage(
+      "bonusMessage",
+      getErrorMessage(error),
+      true
+    );
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+/* =========================================================
+   32. BONUS HISTORY
+========================================================= */
+
+async function loadBonusHistory() {
+  const container = $("bonusHistory");
+
+  if (!container || !currentUser) return;
 
   const { data, error } = await supabaseClient
     .from("app_download_bonus")
     .select("*")
     .eq("user_id", currentUser.id)
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(20);
 
   if (error) {
-    el.textContent = error.message;
+    console.error("Bonus history error:", error);
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>BONUS HISTORY</h3>
+        <p>History লোড করা যায়নি।</p>
+      </div>
+    `;
+
     return;
   }
 
-  const status = data?.status || "";
+  const records = data || [];
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h2>VIP & Bonus</h2>
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>BONUS HISTORY</h3>
 
-      <div class="bonus-card">
-        <h3>App Download Bonus</h3>
-        <h2>৳ ১৯৯</h2>
-        <p>
-          App Download-এর Screenshot জমা দিন।
-          Admin যাচাই করে অনুমোদন করলে ১৯৯ Coins যোগ হবে।
-        </p>
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>
+                  Amount: ${money(item.amount || 199)}
+                </p>
 
-        ${
-          data
-            ? `
-              <p>
-                Application Status:
-                <b>${esc(status)}</b>
-              </p>
-              ${
-                status === "rejected"
-                  ? `
-                    <p>আপনার আবেদনটি অনুমোদিত হয়নি। Admin-এর সাথে Support-এ যোগাযোগ করুন।</p>
-                  `
-                  : ""
-              }
-            `
-            : `
-              <form id="downloadBonusForm">
-                <label>Screenshot Image</label>
+                <p>
+                  Status: ${esc(item.status || "pending")}
+                </p>
 
-                <input
-                  id="bonusScreenshot"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  required
-                >
-
-                <button
-                  class="royal-button"
-                  type="submit"
-                >
-                  Submit Screenshot
-                </button>
-              </form>
-            `
-        }
-      </div>
-    </section>
-  `;
-
-  $("downloadBonusForm")?.addEventListener(
-    "submit",
-    submitDownloadBonus
-  );
-}
-
-
-async function submitDownloadBonus(event) {
-  event.preventDefault();
-
-  if (!currentUser) {
-    return notify("Please login first", "error");
-  }
-
-  const file = $("bonusScreenshot")?.files?.[0];
-
-  if (!file) {
-    return notify("Screenshot নির্বাচন করুন।", "error");
-  }
-
-  const allowedTypes = [
-    "image/jpeg",
-    "image/png",
-    "image/webp"
-  ];
-
-  if (!allowedTypes.includes(file.type)) {
-    return notify("শুধু JPG, PNG অথবা WEBP ছবি দেওয়া যাবে।", "error");
-  }
-
-  if (file.size > 5 * 1024 * 1024) {
-    return notify("ছবির সাইজ ৫ MB-এর কম হতে হবে।", "error");
-  }
-
-  const button = $("downloadBonusForm")?.querySelector(
-    'button[type="submit"]'
-  );
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = "Uploading...";
-  }
-
-  try {
-    const ext = file.type === "image/jpeg"
-      ? "jpg"
-      : file.type === "image/png"
-        ? "png"
-        : "webp";
-
-    const path = `${currentUser.id}/${Date.now()}.${ext}`;
-
-    const { data: upload, error: uploadError } =
-      await supabaseClient.storage
-        .from("app-download-screenshots")
-        .upload(path, file, {
-          upsert: false,
-          contentType: file.type
-        });
-
-    if (uploadError) {
-      throw new Error(
-        "Screenshot upload failed: " + uploadError.message
-      );
-    }
-
-    const { error } = await supabaseClient.rpc(
-      "submit_app_download_bonus",
-      {
-        p_proof_image_url: upload.path
+                <p>
+                  Date: ${esc(dateText(item.created_at))}
+                </p>
+              </div>
+            `).join("")
+          : "<p>No Bonus Request Found.</p>"
       }
-    );
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    notify(
-      "Screenshot submitted for Admin review",
-      "success"
-    );
-
-    await loadBonus();
-
-  } catch (error) {
-    notify(error.message || "Bonus submission failed", "error");
-
-    if (button) {
-      button.disabled = false;
-      button.textContent = "Submit Screenshot";
-    }
-  }
+    </div>
+  `;
 }
 
-/* ======================= TRANSACTION HISTORY ======================= */
+/* =========================================================
+   33. TRANSACTION HISTORY
+========================================================= */
 
-async function loadHistory() {
-  const el = $("historyContent");
-  if (!el || !currentUser) return;
+async function loadHistoryPage() {
+  const container = $("historyContent");
+
+  if (!container || !currentUser) return;
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>TRANSACTION HISTORY</h2>
+      <p>Loading...</p>
+    </div>
+  `;
 
   const { data, error } = await supabaseClient
     .from("coin_transactions")
@@ -1012,30 +2009,165 @@ async function loadHistory() {
     .limit(100);
 
   if (error) {
-    el.textContent = error.message;
+    console.error("Transaction history error:", error);
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h2>TRANSACTION HISTORY</h2>
+        <p>History লোড করা যায়নি।</p>
+      </div>
+    `;
+
     return;
   }
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h2>Transaction History</h2>
-      ${data?.length ? data.map(row => `
-        <div class="wallet-history-item">
-          <div>
-            <b>${esc(row.transaction_type || row.type || "Transaction")}</b>
-            <small>${esc(row.description || "")}</small>
-            <small>${dateText(row.created_at)}</small>
-          </div>
-          <strong>${money(row.amount)}</strong>
-        </div>`).join("") : "<p>No transactions yet</p>"}
-    </section>`;
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>TRANSACTION HISTORY</h2>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>
+                  <strong>
+                    ${money(item.amount)}
+                  </strong>
+                </p>
+
+                <p>
+                  Type:
+                  ${esc(item.transaction_type || item.type || "-")}
+                </p>
+
+                <p>
+                  Description:
+                  ${esc(item.description || "-")}
+                </p>
+
+                <p>
+                  Date:
+                  ${esc(dateText(item.created_at))}
+                </p>
+              </div>
+            `).join("")
+          : "<p>No Transaction Found.</p>"
+      }
+    </div>
+  `;
 }
 
-/* ======================= SUPPORT ======================= */
+/* =========================================================
+   34. SUPPORT PAGE
+========================================================= */
 
-async function loadSupport() {
-  const el = $("supportContent");
-  if (!el || !currentUser) return;
+async function loadSupportPage() {
+  const container = $("supportContent");
+
+  if (!container || !currentUser) return;
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>CUSTOMER SUPPORT</h2>
+
+      <form id="supportForm">
+
+        <label>Your Message</label>
+
+        <textarea
+          id="supportMessage"
+          rows="5"
+          maxlength="2000"
+          placeholder="Write your message..."
+          required
+        ></textarea>
+
+        <button class="royal-button" type="submit">
+          SEND MESSAGE
+        </button>
+
+        <p id="supportFormMessage"></p>
+      </form>
+    </div>
+
+    <div id="supportHistory"></div>
+  `;
+
+  $("supportForm")?.addEventListener(
+    "submit",
+    submitSupportMessage
+  );
+
+  await loadSupportHistory();
+}
+
+/* =========================================================
+   35. SEND SUPPORT MESSAGE
+========================================================= */
+
+async function submitSupportMessage(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  const message =
+    $("supportMessage")?.value.trim() || "";
+
+  if (!message) {
+    setMessage(
+      "supportFormMessage",
+      "আপনার Message লিখুন।",
+      true
+    );
+    return;
+  }
+
+  try {
+    setMessage(
+      "supportFormMessage",
+      "Message পাঠানো হচ্ছে..."
+    );
+
+    const { error } = await supabaseClient.rpc(
+      "submit_support_message",
+      {
+        p_message: message
+      }
+    );
+
+    if (error) throw error;
+
+    $("supportForm")?.reset();
+
+    setMessage(
+      "supportFormMessage",
+      "আপনার Message পাঠানো হয়েছে।"
+    );
+
+    await loadSupportHistory();
+
+  } catch (error) {
+    console.error("Support message error:", error);
+
+    setMessage(
+      "supportFormMessage",
+      getErrorMessage(error),
+      true
+    );
+  }
+}
+
+/* =========================================================
+   36. SUPPORT HISTORY
+========================================================= */
+
+async function loadSupportHistory() {
+  const container = $("supportHistory");
+
+  if (!container || !currentUser) return;
 
   const { data, error } = await supabaseClient
     .from("support_messages")
@@ -1044,823 +2176,1377 @@ async function loadSupport() {
     .order("created_at", { ascending: false })
     .limit(50);
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h2>Support / Contact Admin</h2>
-      <form id="supportForm">
-        <label>Message</label>
-        <textarea id="supportMessage" rows="4" required></textarea>
-        <button class="royal-button" type="submit">Send Message</button>
-      </form>
-      <hr>
-      <h3>Messages</h3>
-      ${error ? `<p>${esc(error.message)}</p>` :
-        data?.length ? data.map(row => `
-          <div class="wallet-history-item">
-            <div>
-              <p>${esc(row.message || row.player_message || "")}</p>
-              ${row.admin_reply ? `<p><b>Admin:</b> ${esc(row.admin_reply)}</p>` : ""}
-              <small>${esc(row.status || "sent")} • ${dateText(row.created_at)}</small>
-            </div>
-          </div>`).join("") : "<p>No messages</p>"}
-    </section>`;
+  if (error) {
+    console.error("Support history error:", error);
 
-  $("supportForm")?.addEventListener("submit", submitSupportMessage);
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>MY SUPPORT MESSAGES</h3>
+        <p>Message লোড করা যায়নি।</p>
+      </div>
+    `;
+
+    return;
+  }
+
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>MY SUPPORT MESSAGES</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>
+                  <strong>You:</strong>
+                  ${esc(item.message || "")}
+                </p>
+
+                ${
+                  item.admin_reply
+                    ? `<p>
+                        <strong>Admin Reply:</strong>
+                        ${esc(item.admin_reply)}
+                       </p>`
+                    : "<p>Waiting for Admin Reply</p>"
+                }
+
+                <p>
+                  ${esc(dateText(item.created_at))}
+                </p>
+              </div>
+            `).join("")
+          : "<p>No Support Message Found.</p>"
+      }
+    </div>
+  `;
 }
 
-async function submitSupportMessage(event) {
-  event.preventDefault();
+/* =========================================================
+   37. ABOUT PAGE
+========================================================= */
 
-  const message = $("supportMessage")?.value.trim();
-  if (!message) return;
+async function loadAboutPage() {
+  const container = $("aboutContent");
 
-  const { error } = await supabaseClient.rpc("submit_support_message", {
-    p_message: message
-  });
-  if (error) return notify(error.message, "error");
+  if (!container) return;
 
-  notify("Message sent to Admin", "success");
-  await loadSupport();
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>BIKASH12 BAJI</h2>
+
+      <h3>ROYAL NEON PREMIUM EDITION</h3>
+
+      <p>
+        Welcome to BIKASH12 BAJI.
+      </p>
+
+      <p>
+        Enjoy the platform, manage your profile,
+        check your wallet and contact support.
+      </p>
+
+      <p>
+        Game Coins are Practice Coins.
+      </p>
+
+      <p>
+        Thank you for being with us.
+      </p>
+    </div>
+  `;
 }
 
-/* ======================= ABOUT ======================= */
+/* =========================================================
+   PART 4 END
+   NEXT: PART 5 — ADMIN + EVENT BINDING + INITIALIZATION
+========================================================= */
+/* =========================================================
+   BIKASH12 BAJI
+   ROYAL NEON PREMIUM EDITION
+   PART 5 OF 5
+========================================================= */
 
-async function loadAbout() {
-  const el = $("aboutContent");
-  if (el) {
-    el.innerHTML = `
-      <section class="premium-panel">
-        <h2>♛ BIKASH12 BAJI</h2>
-        <p>Royal Player Experience</p>
-        <p>Version 1.0</p>
-      </section>`;
+/* =========================================================
+   38. ADMIN ACCESS CHECK
+========================================================= */
+
+function requireAdmin() {
+  if (!currentUser || currentUser.id !== ADMIN_UID) {
+    notify("Admin Access অনুমোদিত নয়।", true);
+    return false;
+  }
+
+  return true;
+}
+
+/* =========================================================
+   39. ADMIN PANEL
+========================================================= */
+
+async function loadAdminPanel() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminContent");
+
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h2>👑 ADMIN CONTROL PANEL</h2>
+      <p>Welcome, Administrator</p>
+    </div>
+
+    <div id="adminPaymentSettings"></div>
+
+    <div id="adminAviatorSettings"></div>
+
+    <div id="adminDepositRequests"></div>
+
+    <div id="adminWithdrawalRequests"></div>
+
+    <div id="adminPlayerSearch"></div>
+
+    <div id="adminBonusRequests"></div>
+
+    <div id="adminPinRequests"></div>
+
+    <div id="adminSupportInbox"></div>
+  `;
+
+  await Promise.allSettled([
+    loadAdminPaymentSettings(),
+    loadAviatorAdminSettings(),
+    loadAdminDepositRequests(),
+    loadAdminWithdrawalRequests(),
+    loadAdminPlayerSearch(),
+    loadAdminBonusRequests(),
+    loadAdminPinRequests(),
+    loadAdminSupportInbox()
+  ]);
+}
+
+/* =========================================================
+   40. ADMIN PAYMENT NUMBER SETTINGS
+========================================================= */
+
+async function loadAdminPaymentSettings() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminPaymentSettings");
+
+  if (!container) return;
+
+  try {
+    const settings = await getWalletSettings();
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>PAYMENT NUMBER MANAGEMENT</h3>
+
+        <form id="adminPaymentForm">
+
+          <label>bKash Number</label>
+
+          <input
+            id="adminBkashNumber"
+            type="text"
+            maxlength="30"
+            value="${esc(settings.virtual_a || "")}"
+          >
+
+          <label>Nagad Number</label>
+
+          <input
+            id="adminNagadNumber"
+            type="text"
+            maxlength="30"
+            value="${esc(settings.virtual_b || "")}"
+          >
+
+          <button class="royal-button" type="submit">
+            SAVE PAYMENT NUMBERS
+          </button>
+
+          <p id="adminPaymentMessage"></p>
+        </form>
+      </div>
+    `;
+
+    $("adminPaymentForm")?.addEventListener(
+      "submit",
+      saveAdminPaymentNumber
+    );
+
+  } catch (error) {
+    console.error("Admin payment settings error:", error);
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>PAYMENT SETTINGS</h3>
+        <p>${esc(getErrorMessage(error))}</p>
+      </div>
+    `;
   }
 }
-/* ======================= AVIATOR ADMIN CONTROL ======================= */
+
+async function saveAdminPaymentNumber(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  if (!requireAdmin()) return;
+
+  const bkash =
+    $("adminBkashNumber")?.value.trim() || "";
+
+  const nagad =
+    $("adminNagadNumber")?.value.trim() || "";
+
+  try {
+    setMessage(
+      "adminPaymentMessage",
+      "Payment Numbers সংরক্ষণ হচ্ছে..."
+    );
+
+    const { error } = await supabaseClient
+      .from("virtual_credit_settings")
+      .upsert(
+        {
+          id: 1,
+          virtual_a: bkash,
+          virtual_b: nagad
+        },
+        {
+          onConflict: "id"
+        }
+      );
+
+    if (error) throw error;
+
+    walletSettings = {
+      id: 1,
+      virtual_a: bkash,
+      virtual_b: nagad
+    };
+
+    setMessage(
+      "adminPaymentMessage",
+      "Payment Numbers সংরক্ষিত হয়েছে।"
+    );
+
+  } catch (error) {
+    console.error("Save payment number error:", error);
+
+    setMessage(
+      "adminPaymentMessage",
+      getErrorMessage(error),
+      true
+    );
+  }
+}
+
+/* =========================================================
+   41. ADMIN AVIATOR SETTINGS
+========================================================= */
 
 async function loadAviatorAdminSettings() {
-  const el = $("adminAviatorSettings");
-  if (!el) return;
+  if (!requireAdmin()) return;
 
-  el.innerHTML = "Loading Aviator settings...";
+  const container = $("adminAviatorSettings");
 
-  const { data, error } = await supabase
+  if (!container) return;
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("game_settings")
+      .select("*")
+      .eq("game_key", "aviator")
+      .maybeSingle();
+
+    if (error) throw error;
+
+    const settings = data || {
+      is_enabled: false,
+      published_rtp: 70,
+      min_bet: 10,
+      max_bet: 10000
+    };
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>AVIATOR GAME SETTINGS</h3>
+
+        <form id="adminAviatorForm">
+
+          <label>Game Status</label>
+
+          <select id="adminAviatorEnabled">
+            <option value="false"
+              ${settings.is_enabled ? "" : "selected"}>
+              OFF
+            </option>
+
+            <option value="true"
+              ${settings.is_enabled ? "selected" : ""}>
+              ON
+            </option>
+          </select>
+
+          <label>Published RTP (%)</label>
+
+          <input
+            id="adminAviatorRtp"
+            type="number"
+            min="1"
+            max="100"
+            step="0.01"
+            value="${esc(settings.published_rtp)}"
+            required
+          >
+
+          <label>Minimum Bet</label>
+
+          <input
+            id="adminAviatorMin"
+            type="number"
+            min="1"
+            value="${esc(settings.min_bet)}"
+            required
+          >
+
+          <label>Maximum Bet</label>
+
+          <input
+            id="adminAviatorMax"
+            type="number"
+            min="1"
+            value="${esc(settings.max_bet)}"
+            required
+          >
+
+          <button class="royal-button" type="submit">
+            SAVE AVIATOR SETTINGS
+          </button>
+
+          <p id="adminAviatorMessage"></p>
+        </form>
+
+        <p>
+          Game settings প্রকাশ্য থাকবে।
+          Player outcome গোপনে পরিবর্তনের কোনো নিয়ন্ত্রণ নেই।
+        </p>
+      </div>
+    `;
+
+    $("adminAviatorForm")?.addEventListener(
+      "submit",
+      saveAviatorAdminSettings
+    );
+
+  } catch (error) {
+    console.error("Aviator settings error:", error);
+
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>AVIATOR SETTINGS</h3>
+        <p>${esc(getErrorMessage(error))}</p>
+      </div>
+    `;
+  }
+}
+
+async function saveAviatorAdminSettings(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  if (!requireAdmin()) return;
+
+  const enabled =
+    $("adminAviatorEnabled")?.value === "true";
+
+  const rtp = Number(
+    $("adminAviatorRtp")?.value
+  );
+
+  const minBet = Number(
+    $("adminAviatorMin")?.value
+  );
+
+  const maxBet = Number(
+    $("adminAviatorMax")?.value
+  );
+
+  if (
+    !Number.isFinite(rtp) ||
+    rtp <= 0 ||
+    rtp > 100 ||
+    !Number.isSafeInteger(minBet) ||
+    !Number.isSafeInteger(maxBet) ||
+    minBet < 1 ||
+    maxBet < minBet
+  ) {
+    setMessage(
+      "adminAviatorMessage",
+      "Settings-এর মান সঠিক নয়।",
+      true
+    );
+    return;
+  }
+
+  try {
+    setMessage(
+      "adminAviatorMessage",
+      "Settings সংরক্ষণ হচ্ছে..."
+    );
+
+    const { error } = await supabaseClient
+      .from("game_settings")
+      .upsert(
+        {
+          game_key: "aviator",
+          game_name: "ROYAL AVIATOR",
+          is_enabled: enabled,
+          published_rtp: rtp,
+          min_bet: minBet,
+          max_bet: maxBet,
+          updated_by: currentUser.id,
+          updated_at: new Date().toISOString()
+        },
+        {
+          onConflict: "game_key"
+        }
+      );
+
+    if (error) throw error;
+
+    setMessage(
+      "adminAviatorMessage",
+      "Aviator Settings সংরক্ষিত হয়েছে।"
+    );
+
+  } catch (error) {
+    console.error("Aviator save error:", error);
+
+    setMessage(
+      "adminAviatorMessage",
+      getErrorMessage(error),
+      true
+    );
+  }
+}
+
+/* =========================================================
+   42. ADMIN DEPOSIT REQUESTS
+========================================================= */
+
+async function loadAdminDepositRequests() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminDepositRequests");
+
+  if (!container) return;
+
+  const { data, error } = await supabaseClient
+    .from("deposit_requests")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>DEPOSIT REQUESTS</h3>
+        <p>${esc(getErrorMessage(error))}</p>
+      </div>
+    `;
+    return;
+  }
+
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>DEPOSIT REQUESTS</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>Amount: ${money(item.amount)}</p>
+                <p>Method: ${esc(item.method || "-")}</p>
+                <p>User: ${esc(item.user_id)}</p>
+                <p>Status: ${esc(item.status || "pending")}</p>
+
+                ${
+                  item.status === "pending"
+                    ? `
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="deposit"
+                        data-id="${esc(item.id)}"
+                        data-status="approved">
+                        APPROVE
+                      </button>
+
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="deposit"
+                        data-id="${esc(item.id)}"
+                        data-status="rejected">
+                        REJECT
+                      </button>
+                    `
+                    : ""
+                }
+              </div>
+            `).join("")
+          : "<p>No Deposit Requests.</p>"
+      }
+    </div>
+  `;
+}
+
+/* =========================================================
+   43. ADMIN WITHDRAWAL REQUESTS
+========================================================= */
+
+async function loadAdminWithdrawalRequests() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminWithdrawalRequests");
+
+  if (!container) return;
+
+  const { data, error } = await supabaseClient
+    .from("withdrawal_requests")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>WITHDRAWAL REQUESTS</h3>
+        <p>${esc(getErrorMessage(error))}</p>
+      </div>
+    `;
+    return;
+  }
+
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>WITHDRAWAL REQUESTS</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>Amount: ${money(item.amount)}</p>
+                <p>Method: ${esc(item.method || "-")}</p>
+                <p>Mobile: ${esc(item.mobile_number || "-")}</p>
+                <p>User: ${esc(item.user_id)}</p>
+                <p>Status: ${esc(item.status || "pending")}</p>
+
+                ${
+                  item.status === "pending"
+                    ? `
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="withdrawal"
+                        data-id="${esc(item.id)}"
+                        data-status="approved">
+                        MARK PAID
+                      </button>
+
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="withdrawal"
+                        data-id="${esc(item.id)}"
+                        data-status="rejected">
+                        REJECT
+                      </button>
+                    `
+                    : ""
+                }
+              </div>
+            `).join("")
+          : "<p>No Withdrawal Requests.</p>"
+      }
+    </div>
+  `;
+}
+
+/* =========================================================
+   44. ADMIN REQUEST REVIEW
+========================================================= */
+
+async function reviewAdminRequest(type, id, status) {
+  if (!requireAdmin()) return;
+
+  const allowedTypes = {
+    deposit: "deposit_requests",
+    withdrawal: "withdrawal_requests",
+    bonus: "app_download_bonus",
+    pin: "pin_reset_requests"
+  };
+
+  const table = allowedTypes[type];
+
+  if (!table) {
+    notify("Invalid Request Type", true);
+    return;
+  }
+
+  if (!["approved", "rejected"].includes(status)) {
+    notify("Invalid Status", true);
+    return;
+  }
+
+  if (!confirm(
+    "আপনি কি এই Request " + status + " করতে চান?"
+  )) {
+    return;
+  }
+
+  try {
+    const { error } = await supabaseClient
+      .from(table)
+      .update({
+        status: status
+      })
+      .eq("id", id)
+      .eq("status", "pending");
+
+    if (error) throw error;
+
+    notify("Request Status Update হয়েছে।");
+
+    await loadAdminPanel();
+
+  } catch (error) {
+    console.error("Admin review error:", error);
+
+    notify(getErrorMessage(error), true);
+  }
+}
+
+/* =========================================================
+   45. ADMIN PLAYER SEARCH
+========================================================= */
+
+async function loadAdminPlayerSearch() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminPlayerSearch");
+
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>PLAYER MANAGEMENT</h3>
+
+      <form id="adminPlayerSearchForm">
+        <input
+          id="adminPlayerSearchInput"
+          type="text"
+          placeholder="Search Email / Name / User ID"
+          required
+        >
+
+        <button class="royal-button" type="submit">
+          SEARCH PLAYER
+        </button>
+      </form>
+
+      <div id="adminPlayerResults"></div>
+    </div>
+  `;
+
+  $("adminPlayerSearchForm")?.addEventListener(
+    "submit",
+    searchAdminPlayers
+  );
+}
+
+async function searchAdminPlayers(event) {
+  if (event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  if (!requireAdmin()) return;
+
+  const query =
+    $("adminPlayerSearchInput")?.value.trim() || "";
+
+  const result = $("adminPlayerResults");
+
+  if (!query || !result) return;
+
+  result.innerHTML = "<p>Searching...</p>";
+
+  try {
+    let request = supabaseClient
+      .from("players")
+      .select("*")
+      .limit(50);
+
+    if (/^[0-9a-f-]{36}$/i.test(query)) {
+      request = request.eq("user_id", query);
+    } else {
+      request = request.ilike("display_name", `%${query}%`);
+    }
+
+    const { data, error } = await request;
+
+    if (error) throw error;
+
+    const players = data || [];
+
+    result.innerHTML = players.length
+      ? players.map((player) => `
+          <div class="history-item">
+            <p>Name: ${esc(
+              player.full_name ||
+              player.display_name ||
+              "-"
+            )}</p>
+
+            <p>User ID: ${esc(player.user_id)}</p>
+
+            <p>Balance: ${money(
+              player.coins ?? player.balance ?? 0
+            )}</p>
+
+            <p>Status:
+              ${
+                player.is_active === false
+                  ? "BLOCKED"
+                  : "ACTIVE"
+              }
+            </p>
+
+            <button
+              type="button"
+              class="royal-button"
+              data-player-action="toggle"
+              data-id="${esc(player.user_id)}"
+              data-active="${
+                player.is_active === false
+                  ? "true"
+                  : "false"
+              }">
+              ${
+                player.is_active === false
+                  ? "UNBLOCK PLAYER"
+                  : "BLOCK PLAYER"
+              }
+            </button>
+          </div>
+        `).join("")
+      : "<p>No Player Found.</p>";
+
+  } catch (error) {
+    console.error("Player search error:", error);
+
+    result.innerHTML = `
+      <p>${esc(getErrorMessage(error))}</p>
+    `;
+  }
+}
+
+/* =========================================================
+   46. BLOCK / UNBLOCK PLAYER
+========================================================= */
+
+async function toggleAdminPlayerStatus(userId, makeActive) {
+  if (!requireAdmin()) return;
+
+  if (userId === ADMIN_UID) {
+    notify("Main Admin Account Block করা যাবে না।", true);
+    return;
+  }
+
+  if (!confirm(
+    makeActive
+      ? "এই Player-কে Unblock করবেন?"
+      : "এই Player-কে Block করবেন?"
+  )) {
+    return;
+  }
+
+  try {
+    const { error } = await supabaseClient
+      .from("players")
+      .update({
+        is_active: makeActive
+      })
+      .eq("user_id", userId);
+
+    if (error) throw error;
+
+    notify(
+      makeActive
+        ? "Player Unblocked হয়েছে।"
+        : "Player Blocked হয়েছে।"
+    );
+
+    await searchAdminPlayers();
+
+  } catch (error) {
+    console.error("Player status error:", error);
+
+    notify(getErrorMessage(error), true);
+  }
+}
+
+/* =========================================================
+   47. ADMIN BONUS REQUESTS
+========================================================= */
+
+async function loadAdminBonusRequests() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminBonusRequests");
+
+  if (!container) return;
+
+  const { data, error } = await supabaseClient
+    .from("app_download_bonus")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>BONUS REQUESTS</h3>
+        <p>${esc(getErrorMessage(error))}</p>
+      </div>
+    `;
+    return;
+  }
+
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>APP DOWNLOAD BONUS REQUESTS</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>User: ${esc(item.user_id)}</p>
+                <p>Status: ${esc(item.status || "pending")}</p>
+                <p>Date: ${esc(dateText(item.created_at))}</p>
+
+                ${
+                  item.screenshot_url
+                    ? `<a
+                        href="${esc(item.screenshot_url)}"
+                        target="_blank"
+                        rel="noopener">
+                        VIEW SCREENSHOT
+                       </a>`
+                    : ""
+                }
+
+                ${
+                  item.status === "pending"
+                    ? `
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="bonus"
+                        data-id="${esc(item.id)}"
+                        data-status="approved">
+                        APPROVE
+                      </button>
+
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="bonus"
+                        data-id="${esc(item.id)}"
+                        data-status="rejected">
+                        REJECT
+                      </button>
+                    `
+                    : ""
+                }
+              </div>
+            `).join("")
+          : "<p>No Bonus Requests.</p>"
+      }
+    </div>
+  `;
+}
+
+/* =========================================================
+   48. ADMIN PIN RESET REQUESTS
+========================================================= */
+
+async function loadAdminPinRequests() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminPinRequests");
+
+  if (!container) return;
+
+  const { data, error } = await supabaseClient
+    .from("pin_reset_requests")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>PIN RESET REQUESTS</h3>
+        <p>${esc(getErrorMessage(error))}</p>
+      </div>
+    `;
+    return;
+  }
+
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>PIN RESET REQUESTS</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>User: ${esc(item.user_id)}</p>
+                <p>Mobile: ${esc(item.mobile_number || "-")}</p>
+                <p>Status: ${esc(item.status || "pending")}</p>
+
+                ${
+                  item.status === "pending"
+                    ? `
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="pin"
+                        data-id="${esc(item.id)}"
+                        data-status="approved">
+                        APPROVE REQUEST
+                      </button>
+
+                      <button
+                        type="button"
+                        class="royal-button"
+                        data-admin-action="pin"
+                        data-id="${esc(item.id)}"
+                        data-status="rejected">
+                        REJECT
+                      </button>
+                    `
+                    : ""
+                }
+              </div>
+            `).join("")
+          : "<p>No PIN Reset Requests.</p>"
+      }
+    </div>
+  `;
+}
+
+/* =========================================================
+   49. ADMIN SUPPORT INBOX
+========================================================= */
+
+async function loadAdminSupportInbox() {
+  if (!requireAdmin()) return;
+
+  const container = $("adminSupportInbox");
+
+  if (!container) return;
+
+  const { data, error } = await supabaseClient
+    .from("support_messages")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    container.innerHTML = `
+      <div class="royal-card">
+        <h3>SUPPORT INBOX</h3>
+        <p>${esc(getErrorMessage(error))}</p>
+      </div>
+    `;
+    return;
+  }
+
+  const records = data || [];
+
+  container.innerHTML = `
+    <div class="royal-card">
+      <h3>SUPPORT INBOX</h3>
+
+      ${
+        records.length
+          ? records.map((item) => `
+              <div class="history-item">
+                <p>User: ${esc(item.user_id)}</p>
+
+                <p>
+                  Message:
+                  ${esc(item.message || "")}
+                </p>
+
+                <p>
+                  Current Reply:
+                  ${esc(item.admin_reply || "No Reply")}
+                </p>
+
+                <textarea
+                  id="reply-${esc(item.id)}"
+                  maxlength="2000"
+                  placeholder="Write Admin Reply"
+                ></textarea>
+
+                <button
+                  type="button"
+                  class="royal-button"
+                  data-support-reply="${esc(item.id)}">
+                  SEND REPLY
+                </button>
+              </div>
+            `).join("")
+          : "<p>No Support Messages.</p>"
+      }
+    </div>
+  `;
+}
+
+async function replyAdminSupport(id) {
+  if (!requireAdmin()) return;
+
+  const reply =
+    $("reply-" + id)?.value.trim() || "";
+
+  if (!reply) {
+    notify("Reply লিখুন।", true);
+    return;
+  }
+
+  try {
+    const { error } = await supabaseClient.rpc(
+      "admin_reply_support_message",
+      {
+        p_message_id: id,
+        p_reply: reply
+      }
+    );
+
+    if (error) throw error;
+
+    notify("Admin Reply পাঠানো হয়েছে।");
+
+    await loadAdminSupportInbox();
+
+  } catch (error) {
+    console.error("Support reply error:", error);
+
+    notify(getErrorMessage(error), true);
+  }
+}
+
+/* =========================================================
+   50. AVIATOR PAGE
+   PRACTICE COINS ONLY
+========================================================= */
+
+async function loadAviatorPage() {
+  const container = $("aviatorPage");
+
+  if (!container) return;
+
+  const { data, error } = await supabaseClient
     .from("game_settings")
     .select("*")
     .eq("game_key", "aviator")
     .maybeSingle();
 
   if (error) {
-    el.textContent = "Settings load failed: " + error.message;
-    return;
+    console.error("Aviator game settings error:", error);
   }
 
-  if (!data) {
-    el.textContent = "Aviator settings not found.";
-    return;
-  }
+  if (!data || data.is_enabled !== true) {
+    const status = $("aviatorStatus");
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h3>✈️ ROYAL AVIATOR CONTROL</h3>
-
-      <p>Game Status:
-        <strong>${data.is_enabled ? "ON" : "OFF"}</strong>
-      </p>
-
-      <label>Published RTP (%)</label>
-      <input id="aviatorAdminRtp" type="number"
-        min="1" max="100" step="0.01"
-        value="${Number(data.published_rtp)}">
-
-      <label>Minimum Bet</label>
-      <input id="aviatorAdminMinBet" type="number"
-        min="1" value="${Number(data.min_bet)}">
-
-      <label>Maximum Bet</label>
-      <input id="aviatorAdminMaxBet" type="number"
-        min="1" value="${Number(data.max_bet)}">
-
-      <button id="aviatorAdminSave"
-        class="royal-button" type="button">
-        SAVE SETTINGS
-      </button>
-
-      <button id="aviatorAdminToggle"
-        class="royal-button" type="button">
-        ${data.is_enabled ? "TURN GAME OFF" : "TURN GAME ON"}
-      </button>
-
-      <p id="aviatorAdminMessage"></p>
-    </section>
-  `;
-
-  $("aviatorAdminSave")?.addEventListener("click", async () => {
-    const rtp = Number($("aviatorAdminRtp")?.value);
-    const minBet = Number($("aviatorAdminMinBet")?.value);
-    const maxBet = Number($("aviatorAdminMaxBet")?.value);
-    const message = $("aviatorAdminMessage");
-
-    if (
-      !Number.isFinite(rtp) || rtp <= 0 || rtp > 100 ||
-      !Number.isSafeInteger(minBet) || minBet < 1 ||
-      !Number.isSafeInteger(maxBet) || maxBet < minBet
-    ) {
-      if (message) message.textContent = "Invalid settings.";
-      return;
+    if (status) {
+      status.textContent = "GAME CURRENTLY UNAVAILABLE";
     }
 
-    const { error } = await supabase
-      .from("game_settings")
-      .update({
-        published_rtp: rtp,
-        min_bet: minBet,
-        max_bet: maxBet,
-        updated_by: currentUser.id,
-        updated_at: new Date().toISOString()
-      })
-      .eq("game_key", "aviator");
+    const playButton = $("aviatorPlayBtn");
 
-    if (message) {
-      message.textContent = error
-        ? "Save failed: " + error.message
-        : "Settings saved successfully.";
-    }
-  });
-
-  $("aviatorAdminToggle")?.addEventListener("click", async () => {
-    const message = $("aviatorAdminMessage");
-
-    const { error } = await supabase
-      .from("game_settings")
-      .update({
-        is_enabled: !data.is_enabled,
-        updated_by: currentUser.id,
-        updated_at: new Date().toISOString()
-      })
-      .eq("game_key", "aviator");
-
-    if (error) {
-      if (message) message.textContent = "Update failed: " + error.message;
-      return;
+    if (playButton) {
+      playButton.disabled = true;
     }
 
-    await loadAviatorAdminSettings();
-  });
-}
-/* ======================= ADMIN PANEL ======================= */
-
-async function loadAdminPanel() {
-  const el = $("adminContent");
-  if (!el) return;
-
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
-    el.textContent = "Access denied";
     return;
   }
 
-  await getWalletSettings();
+  const status = $("aviatorStatus");
 
-  el.innerHTML = `
-    <section class="premium-panel">
-      <h2>♛ Admin Panel</h2>
+  if (status) {
+    status.textContent =
+      "Practice Coins — Game Engine Not Connected";
+  }
 
-      <h3>Payment Number Settings</h3>
+  const playButton = $("aviatorPlayBtn");
 
-      <label>bKash Number</label>
-      <input id="adminBkashNumber" type="tel"
-        value="${esc(walletSettings.virtual_a_number || "")}"
-        placeholder="01XXXXXXXXX">
+  if (playButton) {
+    playButton.disabled = true;
+  }
 
-      <button class="royal-button" type="button"
-        onclick="saveAdminPaymentNumber('virtual_a')">
-        Set / Change bKash
-      </button>
+  const cashoutButton = $("aviatorCashoutBtn");
 
-      <button class="danger-btn" type="button"
-        onclick="deleteAdminPaymentNumber('virtual_a')">
-        Delete bKash
-      </button>
+  if (cashoutButton) {
+    cashoutButton.disabled = true;
+  }
 
-      <hr>
+  const message = $("aviatorMessage");
 
-      <label>Nagad Number</label>
-      <input id="adminNagadNumber" type="tel"
-        value="${esc(walletSettings.virtual_b_number || "")}"
-        placeholder="01XXXXXXXXX">
-
-      <button class="royal-button" type="button"
-        onclick="saveAdminPaymentNumber('virtual_b')">
-        Set / Change Nagad
-      </button>
-
-      <button class="danger-btn" type="button"
-        onclick="deleteAdminPaymentNumber('virtual_b')">
-        Delete Nagad
-      </button>
-
-      <hr>
-
-      <h3>Pending Deposit Requests</h3>
-      <div id="adminPendingDeposits">Loading...</div>
-
-      <hr>
-
-      <h3>Player Search</h3>
-      <form id="adminPlayerSearchForm">
-        <input id="adminPlayerSearch"
-          placeholder="Player email / name / ID">
-        <button class="royal-button" type="submit">Search</button>
-      </form>
-      <div id="adminPlayerSearchResults"></div>
-
-      <hr>
-
-      <h3>Pending Withdrawal Requests</h3>
-      <div id="adminPendingWithdrawals">Loading...</div>
-
-      <hr>
-
-      <h3>Pending PIN Reset Requests</h3>
-      <div id="adminPendingPinResets">Loading...</div>
-
-      <hr>
-
-      <h3>App Download Bonus Requests</h3>
-      <div id="adminPendingBonuses">Loading...</div>
-
-      <hr>
-
-      <h3>Support Inbox</h3>
-      <div id="adminSupportInbox">Loading...</div>
-    </section>`;
-
-  $("adminPlayerSearchForm")?.addEventListener(
-    "submit",
-    searchAdminPlayers
-  );
-
-  await Promise.all([
-    loadAdminPendingDeposits(),
-    loadAdminPendingWithdrawals(),
-    loadAdminPendingPinResets(),
-    loadAdminPendingBonuses(),
-    loadAdminSupportInbox()
-  ]);
-}
-
-/* ======================= ADMIN APP DOWNLOAD BONUS ======================= */
-
-async function loadAdminPendingBonuses() {
-  const el = $("adminPendingBonuses");
-  if (!el) return;
-
-  el.textContent = "Loading...";
-
-  try {
-    const { data, error } = await supabaseClient
-      .from("app_download_bonus")
-      .select("id, user_id, status, bonus_coins, created_at, proof_image_url")
-      .eq("status", "pending")
-      .order("created_at", { ascending: false });
-
-    if (error) throw error;
-
-    if (!data || data.length === 0) {
-      el.textContent = "No pending bonus requests.";
-      return;
-    }
-
-    el.innerHTML = data.map(row => {
-      const imageResult = supabaseClient.storage
-        .from("app-download-screenshots")
-        .getPublicUrl(row.proof_image_url);
-
-      const imageUrl = imageResult?.data?.publicUrl || "";
-
-      return `
-        <div class="premium-panel" style="margin:12px 0;padding:12px">
-          <p><b>Application ID:</b> ${esc(row.id)}</p>
-          <p><b>Player ID:</b> ${esc(row.user_id)}</p>
-          <p><b>Submitted:</b> ${esc(row.created_at || "")}</p>
-
-          ${
-            imageUrl
-              ? `<a href="${esc(imageUrl)}" target="_blank" rel="noopener">
-                   <img src="${esc(imageUrl)}"
-                     alt="Bonus screenshot"
-                     style="width:100%;max-width:280px;border-radius:10px">
-                 </a>`
-              : "<p>Screenshot unavailable</p>"
-          }
-
-          <p><b>Bonus:</b> ৳199</p>
-
-          <button class="royal-button"
-            type="button"
-            onclick="reviewAppDownloadBonus(${Number(row.id)}, 'approve')">
-            Approve ৳199
-          </button>
-
-          <button class="danger-btn"
-            type="button"
-            onclick="reviewAppDownloadBonus(${Number(row.id)}, 'reject')">
-            Reject
-          </button>
-        </div>
-      `;
-    }).join("");
-
-  } catch (error) {
-    console.error("Bonus requests error:", error);
-    el.textContent = error.message || "Could not load bonus requests.";
+  if (message) {
+    message.textContent =
+      "Practice Coins gameplay চালুর আগে নিরাপদ Server-side Game Engine প্রয়োজন।";
   }
 }
 
-/* ======================= REVIEW APP DOWNLOAD BONUS ======================= */
-
-async function reviewAppDownloadBonus(applicationId, action) {
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
-    return notify("Access denied", "error");
-  }
-
-  if (!["approve", "reject"].includes(action)) return;
-
-  const message = action === "approve"
-    ? "Approve this application and add ৳199 coins?"
-    : "Reject this application?";
-
-  if (!confirm(message)) return;
-
-  try {
-    const rpcName = action === "approve"
-      ? "approve_app_download_bonus"
-      : "reject_app_download_bonus";
-
-    const { data, error } = await supabaseClient.rpc(
-      rpcName,
-      { p_application_id: Number(applicationId) }
-    );
-
-    if (error) throw error;
-
-    notify(data || "Application reviewed successfully", "success");
-
-    await loadAdminPendingBonuses();
-
-  } catch (error) {
-    console.error("Bonus review error:", error);
-    notify(error.message || "Could not review application", "error");
-  }
-}
-
-/* ======================= ADMIN PAYMENT NUMBERS ======================= */
-
-async function saveAdminPaymentNumber(method) {
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) return notify("Access denied", "error");
-
-  const isA = method === "virtual_a";
-  const input = $(isA ? "adminBkashNumber" : "adminNagadNumber");
-  const value = input?.value.trim() || "";
-  const other = isA ? walletSettings.virtual_b_number : walletSettings.virtual_a_number;
-
-  if (value && !validBangladeshMobile(value)) {
-    return notify("সঠিক বাংলাদেশি মোবাইল নম্বর দিন।", "error");
-  }
-
-  const { error } = await supabaseClient.rpc("admin_update_virtual_credit_numbers", {
-    p_virtual_a_number: isA ? value : other,
-    p_virtual_b_number: isA ? other : value
-  });
-  if (error) return notify(error.message, "error");
-
-  walletSettings[isA ? "virtual_a_number" : "virtual_b_number"] = value;
-  notify((isA ? "bKash" : "Nagad") + " number updated", "success");
-}
-
-async function deleteAdminPaymentNumber(method) {
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) return notify("Access denied", "error");
-
-  const isA = method === "virtual_a";
-  const other = isA ? walletSettings.virtual_b_number : walletSettings.virtual_a_number;
-
-  const { error } = await supabaseClient.rpc("admin_update_virtual_credit_numbers", {
-    p_virtual_a_number: isA ? "" : other,
-    p_virtual_b_number: isA ? other : ""
-  });
-  if (error) return notify(error.message, "error");
-
-  walletSettings[isA ? "virtual_a_number" : "virtual_b_number"] = "";
-  const input = $(isA ? "adminBkashNumber" : "adminNagadNumber");
-  if (input) input.value = "";
-  notify((isA ? "bKash" : "Nagad") + " number deleted", "success");
-}
-
-/* ======================= ADMIN DEPOSIT MANAGEMENT ======================= */
-
-async function loadAdminPendingDeposits() {
-  const box = $("adminPendingDeposits");
-  if (!box || !isAdmin) return;
-
-  const { data, error } = await supabaseClient
-    .from("deposit_requests")
-    .select("id,user_id,amount,payment_method,reference_id,status,created_at")
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    box.innerHTML = `<p>${esc(error.message)}</p>`;
-    return;
-  }
-  if (!data?.length) {
-    box.innerHTML = "<p>No pending deposit requests.</p>";
-    return;
-  }
-
-  box.innerHTML = data.map(row => `
-    <div class="admin-request-card" style="border:1px solid #555;border-radius:12px;padding:12px;margin:10px 0">
-      <p><b>Request #${Number(row.id)}</b></p>
-      <p>Player ID: <small>${esc(row.user_id)}</small></p>
-      <p>Amount: <b>${money(row.amount)}</b></p>
-      <p>Method: ${esc(row.payment_method)}</p>
-      <p>Reference: ${esc(row.reference_id || "Not provided")}</p>
-      <p>Status: <b>${esc(row.status)}</b></p>
-      <small>${dateText(row.created_at)}</small><br>
-      <button type="button" onclick="reviewDepositRequest(${Number(row.id)},'approve',this)">Approve</button>
-      <button type="button" class="danger-btn" onclick="reviewDepositRequest(${Number(row.id)},'reject',this)">Reject</button>
-    </div>`).join("");
-}
-
-async function reviewDepositRequest(requestId, action, button) {
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) return notify("Access denied", "error");
-
-  const actionText = action === "approve" ? "Approve" : "Reject";
-  if (!confirm(`${actionText} this deposit request?`)) return;
-
-const card = button?.closest(".admin-request-card");
-  if (card) card.querySelectorAll("button").forEach(b => b.disabled = true);
-
-  const rpc = action === "approve" ? "approve_deposit_request" : "reject_deposit_request";
-  const { error } = await supabaseClient.rpc(rpc, { p_request_id: Number(requestId) });
-
-  if (error) {
-    if (card) card.querySelectorAll("button").forEach(b => b.disabled = false);
-    return notify(error.message, "error");
-  }
-
-  notify(action === "approve" ? "Deposit approved. Coins added." : "Deposit request rejected.", "success");
-  await loadAdminPendingDeposits();
-}
-
-/* ======================= ADMIN WITHDRAWAL MANAGEMENT ======================= */
-
-async function loadAdminPendingWithdrawals() {
-  const box = $("adminPendingWithdrawals");
-  if (!box || !isAdmin) return;
-
-  const { data, error } = await supabaseClient
-    .from("withdrawal_requests")
-    .select("*")
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    box.textContent = error.message;
-    return;
-  }
-
-  box.innerHTML = data?.length ? data.map(row => `
-    <div class="admin-request-card" style="border:1px solid #555;padding:10px;margin:8px 0;border-radius:10px">
-      <p><b>${money(row.amount)}</b> • ${esc(row.mobile_number || "")}</p>
-      <p>Method: ${esc(row.payment_method || "Old request")}</p>
-      <p>Player: ${esc(row.user_id)}</p>
-      <small>${dateText(row.created_at)}</small>
-      <p>
-        <button type="button" onclick="reviewAdminRequest('withdrawal_requests',${Number(row.id)},'approve')">Mark Paid</button>
-        <button type="button" class="danger-btn" onclick="reviewAdminRequest('withdrawal_requests',${Number(row.id)},'reject')">Reject</button>
-      </p>
-    </div>`).join("") : "<p>No pending withdrawal requests.</p>";
-}
-
-/* ======================= ADMIN PIN RESET MANAGEMENT ======================= */
-
-async function loadAdminPendingPinResets() {
-  const box = $("adminPendingPinResets");
-  if (!box || !isAdmin) return;
-
-  const { data, error } = await supabaseClient
-    .from("pin_reset_requests")
-    .select("*")
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    box.textContent = error.message;
-    return;
-  }
-
-  box.innerHTML = data?.length ? data.map(row => `
-    <div class="admin-request-card" style="border:1px solid #555;padding:10px;margin:8px 0;border-radius:10px">
-      <p>Player: ${esc(row.user_id)}</p>
-      <p>Mobile: ${esc(row.mobile_number || "")}</p>
-      <small>${dateText(row.created_at)}</small>
-      <p>
-        <button type="button" onclick="reviewAdminRequest('pin_reset_requests',${Number(row.id)},'approve')">Approve Reset</button>
-        <button type="button" class="danger-btn" onclick="reviewAdminRequest('pin_reset_requests',${Number(row.id)},'reject')">Reject</button>
-      </p>
-    </div>`).join("") : "<p>No pending PIN reset requests.</p>";
-}
-
-/* ======================= ADMIN REQUEST REVIEW ======================= */
-
-async function reviewAdminRequest(table, id, action) {
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) return notify("Access denied", "error");
-
-  const map = {
-    withdrawal_requests: action === "approve" ? "approve_withdrawal_request" : "reject_withdrawal_request",
-    pin_reset_requests: action === "approve" ? "approve_pin_reset_request" : "reject_pin_reset_request"
-  };
-
-  const rpc = map[table];
-  if (!rpc || !confirm("Continue?")) return;
-
-  const { error } = await supabaseClient.rpc(rpc, { p_request_id: Number(id) });
-  if (error) return notify(error.message, "error");
-
-  notify("Request updated", "success");
-
-  if (table === "withdrawal_requests") await loadAdminPendingWithdrawals();
-  if (table === "pin_reset_requests") await loadAdminPendingPinResets();
-}
-
-/* ======================= ADMIN SUPPORT INBOX ======================= */
-
-async function loadAdminSupportInbox() {
-  const box = $("adminSupportInbox");
-  if (!box || !isAdmin) return;
-
-  const { data, error } = await supabaseClient
-    .from("support_messages")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(50);
-
-  if (error) {
-    box.textContent = error.message;
-    return;
-  }
-
-  box.innerHTML = data?.length ? data.map(row => `
-    <div class="admin-request-card" style="border:1px solid #555;padding:10px;margin:8px 0;border-radius:10px">
-      <p>Player: ${esc(row.user_id)}</p>
-      <p>${esc(row.message || row.player_message || "")}</p>
-      <p>Reply: ${esc(row.admin_reply || "No reply")}</p>
-      <textarea id="reply-${Number(row.id)}" placeholder="Write Admin reply"></textarea>
-      <button type="button" onclick="replyAdminSupport(${Number(row.id)})">Send Reply</button>
-    </div>`).join("") : "<p>No support messages.</p>";
-}
-
-async function replyAdminSupport(id) {
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) return notify("Access denied", "error");
-
-  const message = $(`reply-${id}`)?.value.trim();
-  if (!message) return notify("Reply লিখুন।", "error");
-
-  const { error } = await supabaseClient.rpc("admin_reply_support_message", {
-    p_message_id: Number(id),
-    p_reply: message
-  });
-  if (error) return notify(error.message, "error");
-
-  notify("Reply sent", "success");
-  await loadAdminSupportInbox();
-}
-
-/* ======================= ADMIN PLAYER SEARCH ======================= */
-
-async function searchAdminPlayers(event) {
-  event?.preventDefault();
-
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
-    return notify("Access denied", "error");
-  }
-
-  const term = $("adminPlayerSearch")?.value.trim();
-  const box = $("adminPlayerSearchResults");
-
-  if (!term || !box) return;
-
-  box.textContent = "Searching...";
-
-  let query = supabaseClient
-    .from("players")
-    .select("user_id,display_name,coins,mobile_number,is_active,created_at")
-    .limit(30);
-
-  if (/^[0-9a-f-]{30,}$/i.test(term)) {
-    query = query.eq("user_id", term);
-  } else {
-    const safeTerm = term.replace(/[,%()]/g, " ");
-    query = query.or(
-      `display_name.ilike.%${safeTerm}%,mobile_number.ilike.%${safeTerm}%`
-    );
-  }
-
-  const { data, error } = await query;
-
-  if (error) {
-    box.textContent = error.message;
-    return;
-  }
-
-  if (!data?.length) {
-    box.innerHTML = "<p>No player found</p>";
-    return;
-  }
-
-  box.innerHTML = data.map(p => {
-    const active = p.is_active !== false;
-
-    return `
-      <div class="wallet-history-item">
-        <div>
-          <b>${esc(p.display_name || "Player")}</b>
-          <p>${esc(p.user_id)}</p>
-          <small>
-            ${esc(p.mobile_number || "")} •
-            ${active ? "Active" : "Blocked"}
-          </small>
-        </div>
-
-        <div>
-          <strong>${money(p.coins)}</strong>
-          <br>
-
-          <button
-            class="${active ? "danger-btn" : "royal-button"}"
-            type="button"
-            onclick="toggleAdminPlayerStatus('${esc(p.user_id)}', ${active})">
-            ${active ? "Block Player" : "Unblock Player"}
-          </button>
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-
-/* ======================= ADMIN PLAYER BLOCK / UNBLOCK ======================= */
-
-async function toggleAdminPlayerStatus(playerId, currentlyActive) {
-  if (!isAdmin || currentUser?.id !== ADMIN_UID) {
-    return notify("Access denied", "error");
-  }
-
-  const action = currentlyActive ? "Block" : "Unblock";
-
-  if (!confirm(`${action} this player?`)) return;
-
-  try {
-    const { error } = await supabaseClient
-      .from("players")
-      .update({ is_active: !currentlyActive })
-      .eq("user_id", playerId);
-
-    if (error) throw error;
-
-    notify(
-      currentlyActive
-        ? "Player blocked successfully"
-        : "Player unblocked successfully",
-      "success"
-    );
-
-    await searchAdminPlayers();
-
-  } catch (error) {
-    console.error("Player status update error:", error);
-    notify(error.message || "Could not update player status", "error");
-  }
-     }
-/* ======================= COPY TEXT ======================= */
-
-async function copyText(value) {
-  value = String(value || "").trim();
-  if (!value || value === "Number not set") return notify("Copy করার মতো তথ্য নেই।", "error");
-
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(value);
-    } else {
-      const input = document.createElement("textarea");
-      input.value = value;
-      input.style.position = "fixed";
-      input.style.opacity = "0";
-      document.body.appendChild(input);
-      input.select();
-      const copied = document.execCommand("copy");
-      input.remove();
-      if (!copied) throw new Error("Copy failed");
-    }
-    notify("Copied successfully", "success");
-  } catch (error) {
-    notify("Copy করা যায়নি।", "error");
-  }
-}
-
-/* ======================= EVENT BINDINGS ======================= */
+/* =========================================================
+   51. EVENT BINDING
+========================================================= */
 
 function bindAppEvents() {
-  const loginForm = $("loginForm");
-  const registerForm = $("registerForm");
-  const resetForm = $("resetForm");
+  if (appInitialized) return;
 
-  loginForm?.addEventListener("submit", loginPlayer);
-  registerForm?.addEventListener("submit", registerPlayer);
-  resetForm?.addEventListener("submit", sendPasswordReset);
+  appInitialized = true;
 
-  $("loginTab")?.addEventListener("click", () => showAuthTab("login"));
-  $("registerTab")?.addEventListener("click", () => showAuthTab("register"));
-  $("forgotPasswordBtn")?.addEventListener("click", () => showAuthTab("reset"));
-  $("backToLogin")?.addEventListener("click", () => showAuthTab("login"));
-  $("logoutBtn")?.addEventListener("click", logoutPlayer);
+  $("loginForm")?.addEventListener(
+    "submit",
+    loginPlayer
+  );
 
-  $("menuBtn")?.addEventListener("click", () => {
-    const menu = $("sideMenu");
-    if (menu) {
-      menu.hidden = !menu.hidden;
-      menu.classList.toggle("open", !menu.hidden);
+  $("registerForm")?.addEventListener(
+    "submit",
+    registerPlayer
+  );
+
+  $("resetForm")?.addEventListener(
+    "submit",
+    resetPassword
+  );
+
+  $("logoutBtn")?.addEventListener(
+    "click",
+    logoutPlayer
+  );
+
+  $("menuBtn")?.addEventListener(
+    "click",
+    () => {
+      const menu = $("sideMenu");
+
+      if (menu) {
+        menu.hidden = !menu.hidden;
+      }
     }
-  });
+  );
 
-  $("adminMenuBtn")?.addEventListener("click", () => showPage("admin"));
+  document.addEventListener("click", async (event) => {
+    const pageButton = event.target.closest("[data-page]");
 
-  document.querySelectorAll("[data-page]").forEach(link => {
-    link.addEventListener("click", event => {
+    if (pageButton) {
       event.preventDefault();
-      showPage(link.dataset.page);
-    });
+
+      await showPage(
+        pageButton.getAttribute("data-page")
+      );
+
+      return;
+    }
+
+    const authButton = event.target.closest("[data-auth]");
+
+    if (authButton) {
+      event.preventDefault();
+
+      showAuthTab(
+        authButton.getAttribute("data-auth")
+      );
+
+      return;
+    }
+
+    const adminAction = event.target.closest(
+      "[data-admin-action]"
+    );
+
+    if (adminAction) {
+      event.preventDefault();
+
+      await reviewAdminRequest(
+        adminAction.dataset.adminAction,
+        adminAction.dataset.id,
+        adminAction.dataset.status
+      );
+
+      return;
+    }
+
+    const playerAction = event.target.closest(
+      "[data-player-action]"
+    );
+
+    if (playerAction) {
+      event.preventDefault();
+
+      await toggleAdminPlayerStatus(
+        playerAction.dataset.id,
+        playerAction.dataset.active === "true"
+      );
+
+      return;
+    }
+
+    const replyButton = event.target.closest(
+      "[data-support-reply]"
+    );
+
+    if (replyButton) {
+      event.preventDefault();
+
+      await replyAdminSupport(
+        replyButton.dataset.supportReply
+      );
+    }
   });
 }
 
-/* ======================= INITIALIZE APP ======================= */
+/* =========================================================
+   52. AUTH SESSION INITIALIZATION
+========================================================= */
 
 async function initializeApp() {
   bindAppEvents();
+
   showAuth();
-  showAuthTab("login");
 
   try {
-    const { data: { session }, error } = await supabaseClient.auth.getSession();
+    const { data, error } =
+      await supabaseClient.auth.getSession();
+
     if (error) throw error;
+
+    const session = data?.session;
 
     if (session?.user) {
       currentUser = session.user;
+
       await loadApplication();
-    } else {
-      showAuth();
-      showAuthTab("login");
     }
 
-    if (!authListenerRegistered) {
-      authListenerRegistered = true;
-      supabaseClient.auth.onAuthStateChange((_event, sessionNow) => {
-        // Defer application loading to avoid running Supabase queries inside auth callback.
-        if (sessionNow?.user) {
-          if (!currentUser || currentUser.id !== sessionNow.user.id) {
-            currentUser = sessionNow.user;
-            setTimeout(() => loadApplication(), 0);
+  } catch (error) {
+    console.error("Initial session error:", error);
+
+    showAuth();
+
+    setMessage(
+      "authMessage",
+      getErrorMessage(error),
+      true
+    );
+  }
+
+  supabaseClient.auth.onAuthStateChange(
+    (event, session) => {
+      setTimeout(async () => {
+        if (session?.user) {
+          if (
+            currentUser?.id !== session.user.id &&
+            !applicationLoading
+          ) {
+            currentUser = session.user;
+
+            await loadApplication();
           }
-        } else {
+        } else if (
+          event === "SIGNED_OUT"
+        ) {
           currentUser = null;
           currentPlayer = null;
+
           isAdmin = false;
           isBlocked = false;
+
           showAuth();
-          showAuthTab("login");
         }
-      });
+      }, 0);
     }
-  } catch (error) {
-    console.error("BIKASH12 initialization error:", error);
-    notify("App চালু করতে সমস্যা হয়েছে: " + error.message, "error");
-    showAuth();
-  }
+  );
 }
 
-/* ======================= GLOBAL FUNCTIONS ======================= */
+/* =========================================================
+   53. GLOBAL FUNCTIONS
+========================================================= */
 
 window.showPage = showPage;
+window.showAuthTab = showAuthTab;
 window.copyText = copyText;
-window.saveAdminPaymentNumber = saveAdminPaymentNumber;
-window.deleteAdminPaymentNumber = deleteAdminPaymentNumber;
-window.reviewDepositRequest = reviewDepositRequest;
-window.reviewAdminRequest = reviewAdminRequest;
-window.replyAdminSupport = replyAdminSupport;
 
-/* ======================= START APP ======================= */
+window.saveAdminPaymentNumber =
+  saveAdminPaymentNumber;
+
+window.reviewAdminRequest =
+  reviewAdminRequest;
+
+window.replyAdminSupport =
+  replyAdminSupport;
+
+window.searchAdminPlayers =
+  searchAdminPlayers;
+
+window.toggleAdminPlayerStatus =
+  toggleAdminPlayerStatus;
+
+window.saveAviatorAdminSettings =
+  saveAviatorAdminSettings;
+
+/* =========================================================
+   54. START APPLICATION
+========================================================= */
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initializeApp);
+  document.addEventListener(
+    "DOMContentLoaded",
+    initializeApp,
+    { once: true }
+  );
 } else {
   initializeApp();
-     }
+}
+
+/* =========================================================
+   BIKASH12 BAJI
+   COMPLETE APP.JS — END
+========================================================= */
+
