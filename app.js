@@ -180,38 +180,58 @@ async function registerPlayer(event) {
 }
 
 /* ======================= LOGIN ======================= */
-console.log("LOGIN BUTTON WORKING");
+
 async function loginPlayer(event) {
   if (event) {
     event.preventDefault();
     event.stopPropagation();
   }
 
-  const email = $("loginEmail")?.value.trim();
-  const password = $("loginPassword")?.value || "";
+  console.log("LOGIN BUTTON WORKING");
+
+  const emailInput = $("loginEmail");
+  const passwordInput = $("loginPassword");
+  const button = $("loginForm")?.querySelector('button[type="submit"]');
+
+  const email = emailInput?.value.trim() || "";
+  const password = passwordInput?.value || "";
 
   if (!email || !password) {
-    return setMessage("authMessage", "Email ও Password দিন।", true);
+    setMessage("authMessage", "Email ও Password দিন।", true);
+    return;
   }
 
-  const button = $("loginForm")?.querySelector('button[type="submit"]');
   if (button) button.disabled = true;
+
   setMessage("authMessage", "Login হচ্ছে...");
 
   try {
     const { data, error } = await supabaseClient.auth.signInWithPassword({
-      email,
-      password
+      email: email,
+      password: password
     });
 
-    if (error) throw error;
-    if (!data?.user) throw new Error("Login user পাওয়া যায়নি।");
+    if (error) {
+      throw error;
+    }
+
+    if (!data || !data.user) {
+      throw new Error("Login user পাওয়া যায়নি।");
+    }
 
     currentUser = data.user;
+
     await loadApplication();
+
   } catch (error) {
     console.error("Login error:", error);
-    setMessage("authMessage", error.message || "Login করা যায়নি।", true);
+
+    setMessage(
+      "authMessage",
+      error.message || "Login করা যায়নি। আবার চেষ্টা করুন।",
+      true
+    );
+
   } finally {
     if (button) button.disabled = false;
   }
