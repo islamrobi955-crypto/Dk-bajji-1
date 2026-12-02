@@ -362,6 +362,48 @@ function pageElement(page) {
   return $(map[page]);
 }
 
+/* ======================= PAGE SHOW FUNCTION ======================= */
+
+async function showPage(page) {
+  if (!currentUser) {
+    showAuth();
+    return;
+  }
+
+  if (isBlocked && page !== "support") {
+    page = "support";
+  }
+
+  if (page === "admin" && !isAdmin) {
+    notify("Access denied", "error");
+    page = "home";
+  }
+
+  const target = pageElement(page);
+
+  if (!target) {
+    console.error("Page not found:", page);
+    return;
+  }
+
+  document.querySelectorAll(".app-page").forEach(section => {
+    section.hidden = true;
+  });
+
+  target.hidden = false;
+  currentPage = page;
+
+  if (page === "home") await loadHome();
+  if (page === "profile") await loadProfile();
+  if (page === "wallet") await loadWallet();
+  if (page === "security") await loadSecurity();
+  if (page === "bonus") await loadBonus();
+  if (page === "history") await loadHistory();
+  if (page === "support") await loadSupport();
+  if (page === "about") await loadAbout();
+  if (page === "admin") await loadAdminPanel();
+}
+
 /* ======================= HOME ======================= */
 
 async function loadHome() {
