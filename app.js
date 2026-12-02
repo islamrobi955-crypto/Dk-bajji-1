@@ -1034,7 +1034,118 @@ async function loadAbout() {
       </section>`;
   }
 }
+/* ======================= AVIATOR ADMIN CONTROL ======================= */
 
+async function loadAviatorAdminSettings() {
+  const el = $("adminAviatorSettings");
+  if (!el) return;
+
+  el.innerHTML = "Loading Aviator settings...";
+
+  const { data, error } = await supabase
+    .from("game_settings")
+    .select("*")
+    .eq("game_key", "aviator")
+    .maybeSingle();
+
+  if (error) {
+    el.textContent = "Settings load failed: " + error.message;
+    return;
+  }
+
+  if (!data) {
+    el.textContent = "Aviator settings not found.";
+    return;
+  }
+
+  el.innerHTML = `
+    <section class="premium-panel">
+      <h3>✈️ ROYAL AVIATOR CONTROL</h3>
+
+      <p>Game Status:
+        <strong>${data.is_enabled ? "ON" : "OFF"}</strong>
+      </p>
+
+      <label>Published RTP (%)</label>
+      <input id="aviatorAdminRtp" type="number"
+        min="1" max="100" step="0.01"
+        value="${Number(data.published_rtp)}">
+
+      <label>Minimum Bet</label>
+      <input id="aviatorAdminMinBet" type="number"
+        min="1" value="${Number(data.min_bet)}">
+
+      <label>Maximum Bet</label>
+      <input id="aviatorAdminMaxBet" type="number"
+        min="1" value="${Number(data.max_bet)}">
+
+      <button id="aviatorAdminSave"
+        class="royal-button" type="button">
+        SAVE SETTINGS
+      </button>
+
+      <button id="aviatorAdminToggle"
+        class="royal-button" type="button">
+        ${data.is_enabled ? "TURN GAME OFF" : "TURN GAME ON"}
+      </button>
+
+      <p id="aviatorAdminMessage"></p>
+    </section>
+  `;
+
+  $("aviatorAdminSave")?.addEventListener("click", async () => {
+    const rtp = Number($("aviatorAdminRtp")?.value);
+    const minBet = Number($("aviatorAdminMinBet")?.value);
+    const maxBet = Number($("aviatorAdminMaxBet")?.value);
+    const message = $("aviatorAdminMessage");
+
+    if (
+      !Number.isFinite(rtp) || rtp <= 0 || rtp > 100 ||
+      !Number.isSafeInteger(minBet) || minBet < 1 ||
+      !Number.isSafeInteger(maxBet) || maxBet < minBet
+    ) {
+      if (message) message.textContent = "Invalid settings.";
+      return;
+    }
+
+    const { error } = await supabase
+      .from("game_settings")
+      .update({
+        published_rtp: rtp,
+        min_bet: minBet,
+        max_bet: maxBet,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString()
+      })
+      .eq("game_key", "aviator");
+
+    if (message) {
+      message.textContent = error
+        ? "Save failed: " + error.message
+        : "Settings saved successfully.";
+    }
+  });
+
+  $("aviatorAdminToggle")?.addEventListener("click", async () => {
+    const message = $("aviatorAdminMessage");
+
+    const { error } = await supabase
+      .from("game_settings")
+      .update({
+        is_enabled: !data.is_enabled,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString()
+      })
+      .eq("game_key", "aviator");
+
+    if (error) {
+      if (message) message.textContent = "Update failed: " + error.message;
+      return;
+    }
+
+    await loadAviatorAdminSettings();
+  });
+}
 /* ======================= ADMIN PANEL ======================= */
 
 async function loadAdminPanel() {
