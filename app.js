@@ -180,7 +180,7 @@ async function registerPlayer(event) {
 }
 
 /* ======================= LOGIN ======================= */
-
+console.log("LOGIN BUTTON WORKING");
 async function loginPlayer(event) {
   if (event) {
     event.preventDefault();
