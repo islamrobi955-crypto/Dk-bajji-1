@@ -746,3 +746,228 @@ textarea:focus-visible {
   color: #9ba9c0;
   font-size: 10px;
      }
+/* =========================================
+   BIKASH12 BAJI
+   ROYAL AVIATOR — GOLD + NEON BLUE
+========================================= */
+
+#aviatorPage {
+  padding-bottom: 25px;
+}
+
+#aviatorPage > h2 {
+  text-align: center;
+  color: #ffe49a;
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  text-shadow: 0 0 15px rgba(212,175,55,.55);
+}
+
+/* Main Flight Arena */
+#aviatorPage .aviator-arena,
+#aviatorFlightArea {
+  position: relative;
+  min-height: 245px;
+  margin: 15px 0;
+  padding: 20px 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  border: 1px solid rgba(83,184,255,.65);
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(0,119,255,.35), transparent 55%),
+    linear-gradient(160deg,#102b50,#071426 60%,#050914);
+  box-shadow:
+    0 0 22px rgba(8,124,255,.22),
+    inset 0 0 25px rgba(83,184,255,.09);
+}
+
+/* Sky stars */
+#aviatorFlightArea::before {
+  content: "✦       ·       ✧       ·       ✦";
+  position: absolute;
+  top: 25px;
+  left: 0;
+  width: 100%;
+  color: rgba(255,228,154,.65);
+  font-size: 17px;
+  letter-spacing: 12px;
+  text-align: center;
+}
+
+/* Flight plane */
+#aviatorFlightArea {
+  color: #ffe49a;
+  font-size: 65px;
+  text-shadow:
+    0 0 12px #087cff,
+    0 0 28px rgba(83,184,255,.8);
+}
+
+#aviatorFlightArea > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Multiplier */
+#aviatorMultiplier {
+  position: relative;
+  z-index: 3;
+  margin: 12px 0;
+  color: #ffe49a;
+  font-size: clamp(42px, 12vw, 65px);
+  font-weight: 1000;
+  text-align: center;
+  text-shadow:
+    0 0 12px rgba(212,175,55,.7),
+    0 0 30px rgba(8,124,255,.5);
+}
+
+/* Round status */
+#aviatorStatus {
+  margin: 8px 0;
+  color: #53b8ff;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* Bet panels */
+#aviatorPage .aviator-bets,
+#aviatorPage .bet-panels {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+#aviatorPage .aviator-bet-card,
+#aviatorPage .bet-panel {
+  min-width: 0;
+  padding: 14px 10px;
+  border: 1px solid rgba(212,175,55,.6);
+  border-radius: 16px;
+  background: linear-gradient(145deg,#172640,#090f1b);
+  box-shadow: 0 0 15px rgba(8,124,255,.12);
+}
+
+#aviatorPage .aviator-bet-card h3,
+#aviatorPage .bet-panel h3 {
+  color: #ffe49a;
+  text-align: center;
+  font-size: 15px;
+}
+
+/* Bet amount buttons */
+#aviatorPage [data-bet] {
+  min-height: 38px;
+  margin: 4px 2px;
+  padding: 7px 10px;
+  border: 1px solid rgba(83,184,255,.6);
+  border-radius: 9px;
+  color: #dcecff;
+  background: #101f35;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+#aviatorPage [data-bet]:active {
+  color: #080b12;
+  background: linear-gradient(135deg,#ffe49a,#d4af37);
+}
+
+/* Custom bet input */
+#aviatorBetAmount {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #53b8ff;
+  border-radius: 11px;
+  outline: none;
+  color: #fff;
+  background: #050d1b;
+  font-size: 17px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* Game buttons */
+#aviatorPlayBtn,
+#aviatorCashoutBtn {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border: 1px solid #ffe49a;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: .7px;
+}
+
+#aviatorPlayBtn {
+  color: #111;
+  background: linear-gradient(135deg,#ffe49a,#d4af37,#a77b1e);
+  box-shadow: 0 0 16px rgba(212,175,55,.25);
+}
+
+#aviatorCashoutBtn {
+  color: #fff;
+  border-color: #53b8ff;
+  background: linear-gradient(135deg,#087cff,#064a9c);
+  box-shadow: 0 0 16px rgba(8,124,255,.3);
+}
+
+#aviatorPlayBtn:disabled,
+#aviatorCashoutBtn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* Game messages */
+#aviatorMessage {
+  min-height: 25px;
+  margin: 12px 0;
+  color: #53b8ff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* History */
+#aviatorHistory {
+  min-height: 65px;
+  margin-top: 16px;
+  padding: 15px;
+  border: 1px solid rgba(83,184,255,.35);
+  border-radius: 14px;
+  color: #dcecff;
+  background: linear-gradient(145deg,#111d31,#080d17);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+#aviatorPage .premium-panel {
+  border-color: rgba(212,175,55,.55);
+}
+
+/* Mobile */
+@media(max-width: 380px) {
+  #aviatorPage .aviator-bet-card,
+  #aviatorPage .bet-panel {
+    padding: 10px 6px;
+  }
+
+  #aviatorPage [data-bet] {
+    padding: 6px;
+    font-size: 11px;
+  }
+
+  #aviatorFlightArea {
+    min-height: 210px;
+  }
+}
