@@ -23,11 +23,20 @@ const MAIN_ADMIN_UID =
 const MAIN_ADMIN_EMAIL =
   "robi98837@gmail.com";
 
+if (
+  !window.supabase ||
+  typeof window.supabase.createClient !== "function"
+) {
+  document.body.innerHTML =
+    "<h2 style='color:red;padding:25px'>Supabase লোড হয়নি। ইন্টারনেট সংযোগ বা CDN পরীক্ষা করুন।</h2>";
+
+  throw new Error("Supabase CDN failed to load");
+}
+
 const supabase = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_ANON_KEY
 );
-
 /* =========================================================
    2. GLOBAL APP VARIABLES
 ========================================================= */
